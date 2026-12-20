@@ -85,7 +85,6 @@ const Station = memo(function Station({ index, simulation }: { index: number; si
  }, [underground]);
  return <group position={[0,0,-stationPosition(index)]}>
   <Blocks items={kit}/>
-  <PlatformLights index={index}/>
   {[-28,14,64,108].map(z=><group key={z}>
    <Sign text={stations[index]} sub={kannada[index]} p={[5,4.25,z]} width={6.1}/>
    <Sign text={stations[index]} sub={kannada[index]} p={[-9.2,4.25,z]} width={6.1}/>
@@ -122,7 +121,8 @@ function Scenery({ simulation, control, paused, cameraMode, weather, loaded }: P
   const s=simulation.current;
   if(!paused && !eco) {
    const batch=samples.current;
-   batch.time+=dt;
+   // One long shader compile or tab switch shouldn't permanently reduce quality.
+   batch.time+=Math.min(dt,.35);
    if(++batch.count===12 || (batch.time>1.5 && batch.count>=5)) {
     if(batch.time/batch.count>.055) {
      setEco(true);
@@ -163,7 +163,16 @@ function Scenery({ simulation, control, paused, cameraMode, weather, loaded }: P
   <directionalLight ref={sunLight} position={[65,36,-65]} intensity={palette.intensity} color={palette.sun}/>
   <pointLight ref={fluorescent} position={[0,4,-10]} color="#b8dcff" intensity={10} distance={55} decay={1.2}/>
   <PassingMetro simulation={simulation}/>
-  <group ref={moving}><Traffic simulation={simulation}/><CorridorAssets>{slices.map(slice=><CorridorChunk key={slice.key} slice={slice}/>)}</CorridorAssets>{billboards.map(board=><Billboard key={board.hopIndex} board={board} paused={paused} source={soldBoardSource(board.hopIndex)}/>)}{nearby.map(index=><Station key={index} index={index} simulation={simulation}/>)}</group>
+  <group ref={moving}>
+   <Traffic simulation={simulation}/>
+   <CorridorAssets>{slices.map(slice=><CorridorChunk key={slice.key} slice={slice}
+    distant={eco && slice.start >= (chunk+2)*CHUNK_M}/>)}</CorridorAssets>
+   {billboards.map(board=><Billboard key={board.hopIndex} board={board} paused={paused} source={soldBoardSource(board.hopIndex)}/>)}
+   {nearby.map(index=><group key={index}>
+    <Station index={index} simulation={simulation}/>
+    <group position={[0,0,-stationPosition(index)]}><PlatformLights index={index}/></group>
+   </group>)}
+  </group>
   {cameraMode==='Driver cab' && <Cab simulation={simulation} control={control}/>}
   {cameraMode==='Chase' && <PlayerTrain simulation={simulation}/>}
  </>;

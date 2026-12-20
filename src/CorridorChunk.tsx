@@ -98,13 +98,23 @@ const Plates = memo(function Plates({ items }: { items: Plate[] }) {
  useEffect(()=>()=>{atlas.geometry.dispose();atlas.texture.dispose();atlas.material.dispose();},[atlas]);
  return <mesh geometry={atlas.geometry} material={atlas.material} dispose={null}/>;
 });
-export const CorridorChunk = memo(function CorridorChunk({ slice }: { slice: CorridorSlice }) {
+export const CorridorChunk = memo(function CorridorChunk({ slice, distant }: { slice: CorridorSlice; distant: boolean }) {
  const assets=useContext(AssetsContext)!;
- const kit=useMemo(()=>slice.tunnel?makeTunnel(slice):makeSurface(slice),[slice]);
+ const kit=useMemo(()=>{
+  const result=slice.tunnel?makeTunnel(slice):makeSurface(slice);
+  if(distant) {
+   // Beyond 160 m, omit subpixel fasteners, sleepers and railings. Keep
+   // continuous rail heads, deck, tunnel shells and building silhouettes.
+   for(const slot of ['steel','concrete','solid'] as const) {
+    result[slot]=result[slot].filter(({s})=>Math.max(...s)>2.5);
+   }
+  }
+  return result;
+ },[slice,distant]);
  return <group name={`corridor:${slice.key}:${slice.tunnel?'tunnel':slice.hop.layout}`} position={[0,0,-slice.start]}>
   {BOX_SLOTS.map(slot=>kit[slot].length>0&&<Instances key={slot} items={kit[slot]} geometry={assets.box} material={assets[slot]}/>)}
   {kit.foliage.length>0&&<Instances items={kit.foliage} geometry={assets.canopy} material={assets.foliage}/>}
   {kit.round.length>0&&<Instances items={kit.round} geometry={assets.round} material={assets.solid}/>}
   {kit.plates.length>0&&<Plates items={kit.plates}/>}
  </group>;
-},(a,b)=>a.slice.key===b.slice.key&&a.slice.start===b.slice.start&&a.slice.end===b.slice.end);
+},(a,b)=>a.distant===b.distant&&a.slice.key===b.slice.key&&a.slice.start===b.slice.start&&a.slice.end===b.slice.end);
