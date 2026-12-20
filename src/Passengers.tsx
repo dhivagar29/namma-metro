@@ -48,7 +48,7 @@ export function makeCrowd(index: number) {
   const accent = saree ? GOLD : CLOTHES[(seed * 3 + 3) % CLOTHES.length];
   const trousers = kurta ? '#d6c6aa' : seed % 2 ? '#364761' : '#424246';
   const boarder = i < 18, opposite = i >= 23, row = i % 3, lane = Math.floor(i / 3);
-  const doorZ = 3.1 + lane * 20;
+  const doorZ = 3.1 + lane * 20.8;
   // The seated camera is at z=+3 and looks down -Z. Positive platform Z is
   // behind the cab at the stop marker, so keep the leading queue ahead of it.
   // These positions remain on the platform, clear of its x=2.12 edge/columns.
@@ -152,19 +152,20 @@ export const Passengers = memo(function Passengers({ index, simulation }: { inde
 
  const pose = useCallback((elapsed: number, dwell: number, boarding: boolean, departed: boolean) => {
   const { root, joint, matrix, bones } = scratch;
+  const offset=boarding?stationPosition(index)-simulation.current.position:0;
   for (const traveler of crowd.travelers) {
    const progress = traveler.boarder && boarding ? boardingProgress(dwell, traveler.delay) : 0;
    const hidden = traveler.boarder && (departed || progress >= 1);
    // Walk along the platform first, then turn across the threshold behind the cab.
    const along = smooth(Math.min(1, progress / .68)), across = smooth(Math.max(0, (progress - .55) / .45));
-   const x = THREE.MathUtils.lerp(traveler.x, 1.48, across), z = THREE.MathUtils.lerp(traveler.z, traveler.doorZ, along);
+   const x = THREE.MathUtils.lerp(traveler.x, 1.06, across), z = THREE.MathUtils.lerp(traveler.z, traveler.doorZ+offset, along);
    const distance = Math.abs(z - traveler.z) + Math.abs(x - traveler.x);
    const walking = progress > 0 && progress < 1 ? Math.sin(Math.min(1, progress * 8) * Math.PI / 2) : 0;
    const stride = Math.sin(distance * 9) * .43 * walking;
    const idle = Math.sin(elapsed * 1.25 + traveler.phase) * .012;
    const alongT = Math.min(1, progress / .68), acrossT = Math.max(0, (progress - .55) / .45);
-   const dx = (1.48 - traveler.x) * 6 * acrossT * (1 - acrossT) / .45;
-   const dz = (traveler.doorZ - traveler.z) * 6 * alongT * (1 - alongT) / .68;
+   const dx = (1.06 - traveler.x) * 6 * acrossT * (1 - acrossT) / .45;
+   const dz = (traveler.doorZ + offset - traveler.z) * 6 * alongT * (1 - alongT) / .68;
    const heading = progress >= .68 ? -Math.PI / 2 : Math.atan2(dx, dz);
    const yaw = THREE.MathUtils.lerp(traveler.facing, heading, smooth(Math.min(1, progress / .12)));
    root.position.set(x, .92 + Math.abs(Math.sin(distance * 9)) * .018 * walking, z);
@@ -190,7 +191,7 @@ export const Passengers = memo(function Passengers({ index, simulation }: { inde
    }
   }
   SHAPES.forEach(shape => { meshes.current[shape]!.instanceMatrix.needsUpdate = true; });
- }, [crowd, scratch]);
+ }, [crowd, scratch, simulation, index]);
 
  useLayoutEffect(() => {
   SHAPES.forEach(shape => {

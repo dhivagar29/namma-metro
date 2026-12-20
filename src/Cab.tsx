@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { Blocks, Box, type Block, type V3 } from './geometry';
 import { tractionBlock, tractionLoad, brakeLoad, type Control, type Simulation } from './simulation';
+import { isEnclosed } from './corridor';
 import { cabMotion, passingMetro } from './liveliness';
 
 // Original mesh work inspired by the Tyne & Wear and Tokyo 05R cab references.
@@ -130,7 +131,8 @@ function Gauge({ p, radius, face, needle }: { p: V3; radius: number; face: THREE
  </group>;
 }
 
-export const Cab = memo(function Cab({ simulation, control }: { simulation: MutableRefObject<Simulation>; control: MutableRefObject<Control> }) {
+export const Cab = memo(function Cab({ simulation, control, rain }: { rain:boolean; simulation: MutableRefObject<Simulation>; control: MutableRefObject<Control> }) {
+ const wiper=useRef<THREE.Group>(null);
  const lever = useRef<THREE.Group>(null), speedNeedle = useRef<THREE.Group>(null), effortNeedle = useRef<THREE.Group>(null);
  const doorLamp = useRef<THREE.MeshBasicMaterial>(null), tripLamp = useRef<THREE.MeshBasicMaterial>(null);
  const tractionLamp = useRef<THREE.MeshBasicMaterial>(null), screenDoors = useRef<THREE.MeshBasicMaterial>(null);
@@ -170,6 +172,10 @@ export const Cab = memo(function Cab({ simulation, control }: { simulation: Muta
  useFrame((_, dt) => {
   const s = simulation.current, drive = control.current, unlocked = s.doors || s.closing > 0;
   const blocked = tractionBlock(s), load = tractionLoad(s,drive), braking = brakeLoad(s,drive);
+  if(wiper.current) {
+   const sweep=rain&&!isEnclosed(s.position) ? (1-Math.cos(s.elapsed*3.5))*.49 : 0;
+   wiper.current.rotation.z=-sweep;
+  }
   const pulse = .7 + .3 * Math.sin(s.elapsed * 7);
   if(fill.current)fill.current.intensity=2.1+passingMetro(s).light*1.3;
   if(panel.current)panel.current.position.y=cabMotion(s,drive).panel;
@@ -241,7 +247,7 @@ export const Cab = memo(function Cab({ simulation, control }: { simulation: Muta
      <meshBasicMaterial ref={screenDoors} color="#eeb358" toneMapped={false}/>
     </mesh>
     <Toggle p={[1.2, .035, .063]} label="HEADLIGHTS" atlas={atlas} on/>
-    <Toggle p={[1.52, .035, .063]} label="WIPER" atlas={atlas}/>
+    <Toggle p={[1.52, .035, .063]} label="WIPER" atlas={atlas} on={rain}/>
    </Panel>
   </group>
   {/* Left bank: tactile buttons inset into a replaceable inclined service plate. */}
@@ -283,10 +289,12 @@ export const Cab = memo(function Cab({ simulation, control }: { simulation: Muta
    <Legend atlas={atlas} text="EMERGENCY" p={[0, -.165, .015]} w={.37} h={.073}/>
   </group>
   </group>
-  {/* Wiper stays parked at the sill; no blade crosses the central track view. */}
-  <Disc p={[1.9, 2.32, -.36]} radius={.056} depth={.055} color="#233031"/>
-  <Housing p={[1.46, 2.325, -.37]} s={[.85, .024, .03]} color="#182529" radius={.009}/>
-  <Housing p={[.79, 2.297, -.38]} s={[.8, .038, .027]} color="#132024" r={[0, 0, .035]} radius={.009}/>
+  {/* Hinged at the right corner of the windscreen. */}
+  <group ref={wiper} position={[1.9,2.32,-.36]}>
+  <Disc p={[0, 0, 0]} radius={.056} depth={.055} color="#233031"/>
+  <Housing p={[-.44, .005, -.01]} s={[.85, .024, .03]} color="#182529" radius={.009}/>
+  <Housing p={[-1.11, -.023, -.02]} s={[.8, .038, .027]} color="#132024" r={[0, 0, .035]} radius={.009}/>
+  </group>
   <mesh position={[0, 3.13, -.41]}>
    <planeGeometry args={[4.33, 2.02]}/>
    <meshPhysicalMaterial color="#bdd9d9" transparent opacity={.026} roughness={.15} metalness={0} depthWrite={false}/>

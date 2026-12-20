@@ -6,6 +6,7 @@ import type { Control, Simulation } from './simulation';
 import { cabMotion, dutyLight } from './liveliness';
 import { Traffic } from './Traffic';
 import { Cab } from './Cab';
+import { Platform } from './Platform';
 import { PassingMetro } from './PassingMetro';
 import { Passengers } from './Passengers';
 import { Blocks, type Block, type V3 } from './geometry';
@@ -31,9 +32,16 @@ const software=softwareRenderer();
 const PURPLE = '#71358f';
 function Sign({ text, sub, p, width = 8, color = PURPLE, mark }: { text: string; sub: string; p: V3; width?: number; color?: string; mark?: 'kanaka' }) {
  const texture = useMemo(() => {
-  const canvas = document.createElement('canvas'); canvas.width = 1536; canvas.height = 320;
+  const canvas = document.createElement('canvas'); canvas.width = text==='S'?320:1536; canvas.height = 320;
   const ctx = canvas.getContext('2d')!;
   const paint = () => {
+   if(text==='S'){
+    ctx.fillStyle='#ffca43';ctx.fillRect(0,0,320,320);
+    ctx.fillStyle='#151a26';ctx.textAlign='center';
+    ctx.font='900 242px sans-serif';ctx.fillText('S',160,220);
+    ctx.font='bold 54px sans-serif';ctx.fillText(sub,160,290);
+    return;
+   }
    ctx.fillStyle = color; ctx.fillRect(0, 0, 1536, 320);
    ctx.fillStyle = '#e9e0c9'; ctx.fillRect(0, 304, 1536, 16);
    // Fictional Kanaka Filters mark — geometric only, not a real trademark.
@@ -61,7 +69,11 @@ function Sign({ text, sub, p, width = 8, color = PURPLE, mark }: { text: string;
   void document.fonts.load('48px "Noto Sans Kannada"').then(repaint).catch(()=>{});
   return()=>{disposed=true;document.fonts.removeEventListener('loadingdone',repaint);texture.dispose();};
  }, [texture]);
- return <mesh position={p}><planeGeometry args={[width, width * 320 / 1536]}/><meshBasicMaterial map={texture} side={THREE.DoubleSide} toneMapped={false}/></mesh>;
+ return <mesh position={p}><planeGeometry args={[width, text==='S'?width:width * 320 / 1536]}/><meshBasicMaterial map={texture} side={THREE.DoubleSide} toneMapped={false} onBeforeCompile={shader=>{
+  shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
+   vec2 signUv=gl_FrontFacing?vMapUv:vec2(1.-vMapUv.x,vMapUv.y);
+   diffuseColor*=texture2D(map,signUv);`);
+ }}/></mesh>;
 }
 const Station = memo(function Station({ index, simulation }: { index: number; simulation: MutableRefObject<Simulation> }) {
  const underground = index >= 19 && index <= 23;
@@ -69,10 +81,8 @@ const Station = memo(function Station({ index, simulation }: { index: number; si
   const blocks: Block[] = [];
   const add = (p:V3,s:V3,color:string,r?:V3)=>blocks.push({p,s,color,r});
   for(const side of [-1,1]) {
-   const center = side===1 ? 5 : -9.2, edge=side===1 ? 2.12 : -6.32;
+   const center = side===1 ? 5 : -9.2;
    add([center,.4,38],[5.9,.9,152],'#9ca5a5');
-   add([edge,.88,38],[.25,.06,152],'#f6cf58');
-   add([center,.88,38],[4.9,.035,152],'#c9c5b6');
    add([center+side*2.4,3.2,38],[.15,4.7,152],underground?'#8b999f':'#657d7b');
    add([center+side*2.3,2,38],[.08,.4,152],PURPLE);
    add([center,5.8,38],[6.6,.22,158],underground?'#52616e':'#bdc5c1');
@@ -85,23 +95,22 @@ const Station = memo(function Station({ index, simulation }: { index: number; si
     add([center+side,1.33,z+5],[1.7,.13,.5],'#596a73');
     add([center+side,1.62,z+5.22],[1.7,.55,.08],'#596a73');
    }
-   for(let z=-37;z<114;z+=1.4) add([edge+side*.26,.9,z],[.19,.04,.65],'#e7c574');
-   for(let z=-35;z<110;z+=3.5) add([center,.904,z],[5.65,.01,.025],'#a9aaa3');
   }
   add([-2.1,6.3,-37],[19.7,.4,.55],'#8a9898');
   add([0,.16,0],[1.7,.04,.38],'#f5d35f');
-  add([1.73,1.3,-1],[.055,2.6,.055],'#c4ceca');
-  add([1.75,2.2,-1],[.7,.85,.13],'#242f34');
+  add([1.73,1.3,-4],[.055,2.6,.055],'#c4ceca');
+  add([1.75,2.2,-4],[.7,.85,.13],'#242f34');
   return blocks;
  }, [underground]);
  return <group position={[0,0,-stationPosition(index)]}>
   <Blocks items={kit}/>
+  <Platform index={index} simulation={simulation}/>
   {[-28,14,64,108].map(z=><group key={z}>
    <Sign text={stations[index]} sub={kannada[index]} p={[5,4.25,z]} width={6.1}/>
    <Sign text={stations[index]} sub={kannada[index]} p={[-9.2,4.25,z]} width={6.1}/>
   </group>)}
   <Sign text={index===22 ? 'MAJESTIC  ↔  GREEN LINE' : index>=1 ? 'KANAKA FILTERS' : 'NAMMA METRO · ನಮ್ಮ ಮೆಟ್ರೋ'} sub={index===22 ? 'ಹಸಿರು ಮಾರ್ಗ  /  INTERCHANGE' : index>=1 ? 'FICTIONAL DEMO · NOT A REAL BRAND' : 'PURPLE LINE  /  ಚಲ್ಲಘಟ್ಟ →'} p={[-2.1,6.38,-36.6]} width={16} mark={index>=1 && index!==22 ? 'kanaka' : undefined} color={index>=1 && index!==22 ? '#6b3d7a' : PURPLE}/>
-  <Sign text="S" sub="6 CAR" p={[1.75,2.2,-.92]} width={.64} color="#283a40"/>
+  <Sign text="S" sub="6 CAR" p={[1.75,2.2,-3.92]} width={.69} color="#9e5413"/>
   <Sign text="EXIT →" sub="ನಿರ್ಗಮನ" p={[6.1,2.8,-20]} width={1.3} color="#24674c"/>
   <Passengers index={index} simulation={simulation}/>
  </group>;
@@ -110,6 +119,7 @@ function Scenery({ simulation, control, paused, cameraMode, weather, loaded }: P
  const moving=useRef<THREE.Group>(null);
  const [chunk,setChunk]=useState(()=>Math.floor(simulation.current.position/CHUNK_M));
  const {camera,gl,scene,setDpr}=useThree(); const look=useRef({x:0,y:0,dragging:false});
+ const reverse=cameraMode==='Trackside';
  const palette=palettes[weather];
  const fog=useMemo(()=>new THREE.Color(palette.fog),[palette]);
  const dark=useMemo(()=>new THREE.Color('#151832'),[]);
@@ -147,7 +157,7 @@ function Scenery({ simulation, control, paused, cameraMode, weather, loaded }: P
   // A cell behind the camera is retained for reuse, but its very wide
   // ground bounding sphere would otherwise defeat frustum culling.
   if(moving.current)for(const cell of moving.current.children){
-   if(cell.name.startsWith('corridor:'))cell.visible=cell.position.z+s.position<CHUNK_M+24;
+   if(cell.name.startsWith('corridor:'))cell.visible=reverse ? cell.position.z+s.position>-40 : cell.position.z+s.position<CHUNK_M+24;
   }
   const nextChunk=Math.floor(s.position/CHUNK_M);if(nextChunk!==chunk)setChunk(nextChunk);
   const chase=cameraMode==='Chase', cab=cameraMode==='Driver cab';
@@ -155,16 +165,23 @@ function Scenery({ simulation, control, paused, cameraMode, weather, loaded }: P
   // Tuck in above the roof before entering the oval tunnel or a station.
   const clearance=Math.min(Math.abs(s.position-stationPosition(s.target)),Math.abs(s.position-stationPosition(Math.max(0,s.target-1))));
   const open=under || isEnclosed(s.position-30) ? 0 : THREE.MathUtils.smoothstep(clearance,150,225);
-  const offset=chase ? (under || isEnclosed(s.position-30) ? .55 : 1.7+open*1.27) : 0;
-  camera.rotation.order='YXZ';camera.rotation.y=THREE.MathUtils.damp(camera.rotation.y,look.current.x+offset*.04,8,dt);
+  const narrow=under||isEnclosed(s.position-30)||isEnclosed(s.position+9);
   const motion=cabMotion(s,control.current), light=dutyLight(s.elapsed);
-  camera.rotation.x=THREE.MathUtils.damp(camera.rotation.x,(chase?-.13:cab?-.035:-.085)+look.current.y+motion.pitch,8,dt);
-  camera.rotation.z=THREE.MathUtils.damp(camera.rotation.z,motion.roll,7,dt);
-  camera.position.set(offset+motion.x,(chase?4.75-open*1.55:2.8)+motion.y,chase?13:cab?3:0);
+  const offset=reverse?(narrow?.67:2.99+open*3.05):chase?(narrow?.55:1.95+open*4.8):0;
+  const yaw=reverse?Math.PI-Math.atan2(offset,7.4):chase?Math.atan2(offset*.8,14):0;
+  camera.rotation.order='YXZ';
+  camera.rotation.y=yaw+look.current.x;
+  camera.rotation.x=(reverse?-.068:chase?-.17:cab?-.035:-.085)+look.current.y+motion.pitch;
+  camera.rotation.z=motion.roll;
+  camera.position.set(offset+motion.x,(reverse?2.56:chase?4.75-open*.53:2.8)+motion.y,reverse?-5.3:chase?13:cab?3:0);
+  if(camera instanceof THREE.PerspectiveCamera) {
+   const fov=reverse?Math.max(47,68-camera.aspect*12):66+Math.min(1,s.speed/22)*2.2;
+   if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix();}
+  }
   const frameDt=Math.min(.15,dt);
   if(scene.fog instanceof THREE.Fog) {
    scene.fog.color.lerp(under?dark:fog,1-Math.exp(-frameDt*3));
-   scene.fog.far=THREE.MathUtils.damp(scene.fog.far,under?155:eco?340:weather==='Monsoon'?370:600,4,frameDt);
+   scene.fog.far=reverse?150:THREE.MathUtils.damp(scene.fog.far,under?155:eco?340:weather==='Monsoon'?370:600,4,frameDt);
    scene.fog.near=under?14:26;
   }
   if(sky.current)sky.current.intensity=THREE.MathUtils.damp(sky.current.intensity,under?.58:palette.fill,4,frameDt);
@@ -193,12 +210,12 @@ function Scenery({ simulation, control, paused, cameraMode, weather, loaded }: P
     <group position={[0,0,-stationPosition(index)]}><PlatformLights index={index}/></group>
    </group>)}
   </group>
-  {cameraMode==='Driver cab' && <Cab simulation={simulation} control={control}/>}
-  {cameraMode==='Chase' && <PlayerTrain simulation={simulation}/>}
+  {cameraMode==='Driver cab' && <Cab rain={weather==='Monsoon'} simulation={simulation} control={control}/>}
+  {(cameraMode==='Chase'||reverse) && <PlayerTrain simulation={simulation}/>}
  </>;
 }
 export default memo(function World(props: Props) {
- return <Canvas shadows="percentage" camera={{fov:66,near:.08,far:850,position:[0,2.8,3]}} dpr={[1,1.5]}
+ return <Canvas shadows="percentage" camera={{fov:66,near:.32,far:850,position:[0,2.8,3]}} dpr={[1,1.5]}
   frameloop={props.paused?'demand':'always'} gl={{antialias:!software,powerPreference:'high-performance'}}>
   <Suspense fallback={null}><Scenery {...props}/></Suspense>
  </Canvas>;

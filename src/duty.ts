@@ -9,7 +9,7 @@ export const duties = [
 ] as const;
 export type Duty = typeof duties[number];
 export type Weather = 'Sunset' | 'Night' | 'Monsoon';
-export const cameras = ['Driver cab', 'Chase', 'Front view'] as const;
+export const cameras = ['Driver cab', 'Chase', 'Front view', 'Trackside'] as const;
 export type Camera = typeof cameras[number];
 export const lengthKm = (duty: Duty) => ((stationPosition(duty.last) - stationPosition(duty.first)) / 1000).toFixed(1);
 export const stopCount = (duty: Duty) => duty.last - duty.first + 1;

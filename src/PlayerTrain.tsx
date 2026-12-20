@@ -18,7 +18,7 @@ const WINDOW: Tile = [0, 0, 1024, 512], PANE: Tile = [1024, 0, 256, 512];
 const CAB: Tile = [1280, 0, 256, 512], FAN: Tile = [0, 512, 512, 512];
 const DEST: Tile = [512, 512, 1024, 160], BADGE: Tile = [512, 672, 1024, 240];
 const CAUTION: Tile = [512, 912, 1024, 112];
-function makeAtlas() {
+function makeAtlas(eastbound:boolean) {
  const canvas = document.createElement('canvas');
  canvas.width = 1536; canvas.height = 1024;
  const ctx = canvas.getContext('2d')!;
@@ -54,7 +54,7 @@ function makeAtlas() {
    }
   }
   ctx.transform(1, 0, -.43, 1, w * .33, 0);
-  ctx.fillStyle = '#d8fbff24'; ctx.fillRect(0, 0, w * .25, h);
+  ctx.fillStyle = '#d8fbff10'; ctx.fillRect(0, 0, w * .25, h);
   ctx.fillRect(w * .29, 0, w * .046, h);
   ctx.restore();
  }
@@ -85,7 +85,7 @@ function makeAtlas() {
  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
  ctx.fillStyle = '#121924'; ctx.fillRect(516, 516, 1016, 152);
  ctx.fillStyle = '#ffb856'; ctx.font = 'bold 101px monospace';
- ctx.fillText('CHALLAGHATTA', 1024, 598, 960);
+ ctx.fillText(eastbound?'WHITEFIELD':'CHALLAGHATTA', 1024, 598, 960);
  ctx.fillStyle = '#f3efff'; ctx.font = 'bold 133px sans-serif';
  ctx.fillText('NAMMA METRO', 1024, 790, 972);
  ctx.fillStyle = '#181b24'; ctx.fillRect(516, 916, 1016, 104);
@@ -166,8 +166,8 @@ function shell(skin: Surface, z: number, car: number) {
   const dir = front ? 1 : -1, end = front ? z : z + LENGTH;
   // A raked, radiused wrap-around windscreen, not a box stuck on the end.
   const visor = y >= 1.92 && y < 3.17;
-  const color = visor ? y === 2.03 ? '#4a7284' : RUBBER : paint;
-  const bottom = y === 2.03 ? '#192b3c' : color;
+  const color = visor ? y === 2.03 ? '#61889b' : y===2.69?'#29455a':RUBBER : paint;
+  const bottom = y === 2.03 ? '#101c2c' : y===2.69?'#61889b':color;
   const arc = (x: number, h: number, depth: number, angle: number, side: number): V3 =>
    [side * (x - .42 + .42*Math.sin(angle)), h, end + dir*(depth + .54*(1 - Math.cos(angle)))];
   skin.quad(arc(W,Y,F,0,dir),arc(w,y,f,0,dir),arc(w,y,f,0,-dir),arc(W,Y,F,0,-dir),color,bottom);
@@ -197,7 +197,7 @@ function shell(skin: Surface, z: number, car: number) {
  }
 }
 
-function makeTrain() {
+export function makeTrain(eastbound=false) {
  const skin = new Surface(), decals = new Surface();
  const details: Block[] = [], drums: Block[] = [], lights: Block[] = [], indicators: Block[] = [];
  // The two banks translate as units; no per-frame matrix or texture uploads.
@@ -213,6 +213,14 @@ function makeTrain() {
   box([-1.323,2.008,mid],[.042,2.19,18.14],'#d7cab8');
   for (const dz of [1.9,18.1]) box([0,2.008,z+dz],[2.59,2.19,.065],'#9ca8ae');
   for (const side of SIDES) {
+   // Folded skirt, panel joints and a shadow line at the floor extrusion.
+   box([side*1.339,.81,mid],[.061,.039,17.07],'#2b303e');
+   box([side*1.367,.903,mid],[.025,.021,17.1],PEARL);
+   for(const bay of [5.4,10,14.6]) {
+    for(const x of [-1.35,1.35])box([side*1.372,2.27,z+bay+x],[.009,1.56,.014],STEEL);
+    box([side*1.383,2.955,z+bay],[.055,.025,2.55],INK);
+    box([side*1.38,1.764,z+bay],[.047,.021,2.55],STEEL);
+   }
    // Interior benches, grab rails and warm vestibule lights behind the leaves.
    for (const bay of [5.4,10,14.6]) {
     box([side*1.11,1.365,z+bay],[.45,.13,2.52],'#7b4d91');
@@ -235,8 +243,8 @@ function makeTrain() {
     for (const leaf of leaves) {
      const lz = center + leaf.dir * HALF_DOOR / 2;
      box([side*1.308,2.02,center+leaf.dir*.811],[.13,2.18,.04],RUBBER);
-     const panels = side === 1 ? leaf.panels : details;
-     const glass = side === 1 ? leaf.glass : decals;
+     const panels = side === 1 && !eastbound ? leaf.panels : details;
+     const glass = side === 1 && !eastbound ? leaf.glass : decals;
      panels.push(
       {p:[side*1.402,2.015,lz],s:[.038,2.16,.795],color:SILVER},
       {p:[side*1.423,1.216,lz],s:[.009,.504,.79],color:PURPLE},
@@ -260,6 +268,7 @@ function makeTrain() {
     box([side*1.097,.56,mid+dz],[.15,.275,2.49],'#536374');
    }
   }
+  if(!eastbound) {
   // Flush inspection hatch with recessed handles and a pair of hold-downs.
   box([0,3.587,mid],[1.59,.021,1.44],INK);
   box([0,3.608,mid],[1.545,.027,1.391],'#b3c0c8');
@@ -290,12 +299,18 @@ function makeTrain() {
     }
    }
   }
+  }
   for (const bogie of [2.63,17.37]) {
    box([0,.63,z+bogie],[2.17,.231,2.82],RUBBER);
    for (const side of SIDES) for (const offset of [-.928,.928]) {
     const axle = z + bogie + offset;
     drums.push({p:[side*RAIL_OFFSET,RAIL_TOP+.334,axle],s:[.334,.151,.334],r:[0,0,Math.PI/2],color:'#465867'});
-    box([side*1.1,.57,axle],[.15,.247,.32],STEEL);
+    box([side*1.02,.55,axle],[.26,.21,.52],'#242e3b');
+    drums.push({p:[side*.819,.562,axle],s:[.274,.037,.274],r:[0,0,Math.PI/2],color:INK});
+    drums.push({p:[side*1.155,.562,axle],s:[.104,.063,.104],r:[0,0,Math.PI/2],color:STEEL});
+    box([side*1.19,.56,axle],[.033,.054,.086],RUBBER);
+    box([side*1.03,.43,z+bogie],[.18,.115,1.59],'#344351');
+    for(const y of [.47,.53,.59])drums.push({p:[side*1.036,y,z+bogie+offset*.61],s:[.112,.045,.112],color:'#151d25'});
    }
   }
   if (car < 5) {
@@ -314,6 +329,15 @@ function makeTrain() {
   box([0,3.671,at(1.88)],[.173,.097,.343],PEARL);
   box([0,.701,at(.208)],[.794,.27,.372],RUBBER);
   box([0,.697,at(.084)],[.538,.204,.14],INK);
+  box([0,.643,at(-.044)],[.34,.214,.127],'#323d46');
+  box([0,.643,at(-.113)],[.23,.128,.031],'#0c1017');
+  box([0,2.031,at(.115)],[1.74,.051,.027],RUBBER);
+  for(const side of SIDES){
+   box([side*.895,2.428,at(.239)],[.033,.83,.024],RUBBER,[dir*.291,0,0]);
+   box([side*.83,.725,at(.088)],[.57,.084,.061],INK);
+   for(const y of [.77,.815,.86])box([side*.84,y,at(.016)],[.406,.018,.026],RUBBER);
+   drums.push({p:[side*.17,.64,at(-.085)],s:[.052,.125,.052],r:[Math.PI/2,0,0],color:'#b6b7af'});
+  }
   for (const side of SIDES) {
    decals.side(side*1.378,2.526,at(1.258),.638,.987,CAB);
    box([side*.771,1.747,at(.061)],[.372,.169,.065],RUBBER,[dir*.12,0,0]);
@@ -326,9 +350,29 @@ function makeTrain() {
   leaves:leaves.map(({dir,panels,glass})=>({dir,panels,glass:glass.geometry()})) };
 }
 
-export const PlayerTrain = memo(function PlayerTrain({simulation}: {simulation: MutableRefObject<Simulation>}) {
- const train = useMemo(makeTrain, []);
- const atlas = useMemo(makeAtlas, []);
+// Analytic sky/ground reflection across the curved stainless body. No cube
+// capture or render target. The grazing highlight follows the actual camera.
+function polish(shader:THREE.WebGLProgramParametersWithUniforms) {
+ shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>', `
+  vec3 reflected=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
+  float skyBand=smoothstep(-.12,.18,reflected.y);
+  float rim=pow(1.-max(0.,dot(normalize(vViewPosition),normal)),3.);
+  vec3 tint=mix(vec3(.05,.07,.09),vec3(.55,.66,.78),skyBand);
+  float streak=exp(-abs(reflected.y-.15)*14.);
+  outgoingLight+=tint*(.07+.24*rim+.19*streak)*(.2+min(1.,outgoingLight.g*3.));
+  #include <opaque_fragment>`);
+}
+function lampTexture(){
+ const canvas=document.createElement('canvas');canvas.width=canvas.height=128;
+ const c=canvas.getContext('2d')!, glow=c.createRadialGradient(64,64,0,64,64,64);
+ glow.addColorStop(0,'#fff');glow.addColorStop(.13,'#fff5ceaa');glow.addColorStop(.36,'#ffdc921f');glow.addColorStop(1,'#ffc37c00');
+ c.fillStyle=glow;c.fillRect(0,0,128,128);
+ return new THREE.CanvasTexture(canvas);
+}
+export const PlayerTrain = memo(function PlayerTrain({simulation,eastbound=false}: {simulation: MutableRefObject<Simulation>;eastbound?:boolean}) {
+ const halo=useMemo(lampTexture,[]);
+ const train = useMemo(()=>makeTrain(eastbound), [eastbound]);
+ const atlas = useMemo(()=>makeAtlas(eastbound), [eastbound]);
  const wheels = useRef<THREE.InstancedMesh>(null);
  const forward = useRef<THREE.Group>(null), aft = useRef<THREE.Group>(null), indicators = useRef<THREE.Group>(null);
  useLayoutEffect(() => {
@@ -342,10 +386,11 @@ export const PlayerTrain = memo(function PlayerTrain({simulation}: {simulation: 
   mesh.computeBoundingSphere();
  }, [train]);
  useEffect(() => () => {
-  train.skin.dispose(); train.decals.dispose(); atlas.dispose();
+  halo.dispose();train.skin.dispose(); train.decals.dispose(); atlas.dispose();
   train.leaves.forEach(leaf => leaf.glass.dispose());
- }, [train,atlas]);
+ }, [train,atlas,halo]);
  useFrame(() => {
+  if(eastbound)return;
   const {doors,closing,dwell} = simulation.current;
   const t = closing > 0 ? closing / DOOR_CLOSE_TIME : doors ? dwell / BOARDING_START : 0;
   const travel = HALF_DOOR * THREE.MathUtils.smoothstep(t,0,1);
@@ -353,15 +398,18 @@ export const PlayerTrain = memo(function PlayerTrain({simulation}: {simulation: 
   indicators.current!.visible = doors && (!closing || Math.floor(closing * 5) % 2 === 0);
  });
  return <group name="purple-line-six-car">
-  <mesh geometry={train.skin}><meshStandardMaterial vertexColors roughness={.38} metalness={.25}/></mesh>
+  <mesh castShadow receiveShadow geometry={train.skin}><meshStandardMaterial onBeforeCompile={polish} vertexColors roughness={.29} metalness={.28}/></mesh>
+  {SIDES.map(side=><sprite key={side} position={[side*.774,1.746,-.027]} scale={[1.04,.91,1]}>
+   <spriteMaterial map={halo} transparent blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false}/>
+  </sprite>)}
   <Blocks items={train.details}/>
   <Blocks items={train.lights} glow/>
-  <group ref={indicators}><Blocks items={train.indicators} glow/></group>
+  <group visible={!eastbound} ref={indicators}><Blocks items={train.indicators} glow/></group>
   <instancedMesh ref={wheels} args={[undefined, undefined, train.drums.length]}>
    <cylinderGeometry args={[1,1,1,24]}/><meshStandardMaterial roughness={.46} metalness={.34}/>
   </instancedMesh>
   <mesh geometry={train.decals}><meshBasicMaterial map={atlas} alphaTest={.5} toneMapped={false}/></mesh>
-  {train.leaves.map(leaf => <group key={leaf.dir} ref={leaf.dir < 0 ? forward : aft}>
+  {!eastbound && train.leaves.map(leaf => <group key={leaf.dir} ref={leaf.dir < 0 ? forward : aft}>
    <Blocks items={leaf.panels}/>
    <mesh geometry={leaf.glass}><meshBasicMaterial map={atlas} alphaTest={.5} toneMapped={false}/></mesh>
   </group>)}

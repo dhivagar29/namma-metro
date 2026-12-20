@@ -56,10 +56,15 @@ export function mineralMaterial(finish: THREE.MeshStandardMaterialParameters, te
     if(mineralAxis.y>.9) {
      // Contact and oil staining in the rail seats, lane wear on asphalt.
      float across=abs(vMineralPosition.x+2.1);
+     if(vMineralPosition.y< -2.) {
+      float canopy=length(vec2(across-22.,mod(vMineralPosition.z+12.,40.)-20.));
+      diffuseColor.rgb*=.52+.48*smoothstep(1.,10.,canopy);
+      diffuseColor.rgb*=.52+.48*smoothstep(4.,10.,across);
+     }
      float rail=abs(abs(across-2.1)-.7175);
      if(across<5. && vMineralPosition.y<.09)
       diffuseColor.rgb *= .5+.5*smoothstep(.04,.45,rail);
-     if(across>10. && across<22. && vMineralPosition.y<-.75) {
+     if(across>10. && across<22. && vMineralPosition.y<-.75 && diffuseColor.b>diffuseColor.r) {
       float tyre=abs(abs(abs(across-16.1)-1.7)-.64);
       diffuseColor.rgb *= .64+.36*smoothstep(.04,.45,tyre);
      }

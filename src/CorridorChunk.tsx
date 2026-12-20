@@ -28,7 +28,9 @@ function cityGlass(street:THREE.Texture) {
    #include <emissivemap_fragment>
    if(facade.z>=0.) {
     float shop=1.-step(1.,facade.y);
-    vec2 tile=vec2(mod(facade.z,2.),floor(facade.z/2.)*2.+shop);
+    // Perspective interpolation can perturb an integer ID by one ulp.
+    float style=floor(facade.z+.5);
+    vec2 tile=vec2(mod(style,2.),floor(style/2.)*2.+shop);
     vec2 st=vec2(facade.x,1.-fract(facade.y));
     vec2 atlas=(tile+mix(vec2(.006,.025),vec2(.994,.975),st))*vec2(.5,.125);
     atlas.y=1.-atlas.y;

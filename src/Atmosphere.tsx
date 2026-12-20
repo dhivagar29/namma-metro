@@ -21,20 +21,20 @@ export function Horizon({ weather, simulation }: { weather: Weather; simulation:
     const texture = sky.clone();
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.wrapS = THREE.MirroredRepeatWrapping;
-    texture.repeat.set(3, 1);
-    texture.offset.x = -1;
+    texture.repeat.set(-4, 1);
+    texture.offset.x = 2.5;
     texture.needsUpdate = true;
     return texture;
   }, [sky]);
   useEffect(() => () => image.dispose(), [image]);
   useFrame(() => {
     const {position, elapsed} = simulation.current;
-    plane.current!.position.x = Math.sin(position / 460) * 66;
-    plane.current!.position.y = 175 - (weather === 'Sunset' ? Math.min(75, elapsed / 42) : 0);
+    plane.current!.rotation.y = Math.sin(position / 460) * .06;
+    plane.current!.position.y = 145 - (weather === 'Sunset' ? Math.min(75, elapsed / 42) : 0);
   });
-  return <mesh ref={plane} position={[0,175,-735]} renderOrder={100}>
-    <planeGeometry args={[3300,620]}/>
-    <meshBasicMaterial map={image} toneMapped={false} fog={false}/>
+  return <mesh ref={plane} position={[0,145,0]} renderOrder={100}>
+    <cylinderGeometry args={[540,540,610,64,1,true]}/>
+    <meshBasicMaterial map={image} side={THREE.BackSide} toneMapped={false} fog={false}/>
   </mesh>;
 }
 

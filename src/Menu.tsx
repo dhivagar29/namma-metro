@@ -100,7 +100,7 @@ export function Help({ close }: { close: () => void }) {
     <p>Wait for boarding, close the doors and power up. Hold keys to drive, or tap the dashboard to stay in a mode.</p>
     <div className="keys">{[
       ['D', 'Open / close doors'], ['W ↑', 'Power · release to coast'], ['S ↓', 'Service brake'], ['Space', 'Emergency brake'],
-      ['C', 'Cab / chase / front view'], ['R', 'Metro FM · music on / off'], ['M', 'Sound on / off'], ['Esc', 'Pause / resume'],
+      ['C', 'Cab / chase / front / trackside'], ['R', 'Metro FM · music on / off'], ['M', 'Sound on / off'], ['Esc', 'Pause / resume'],
     ].map(([key, text]) => <div key={key}><kbd>{key}</kbd>{text}</div>)}</div>
     <p>Serve each station for 100 points. Coast 120 m for 50 extra. Brake at the cue and stop within 5 m without automatic protection to build a streak (+100 to +500). Doors unlock within 8 m.</p>
     <button className="primary" onClick={close}>Got it<Check/></button>
