@@ -12,7 +12,7 @@ function load(name,cache={}) {
 test('audio bus mutes every loop, cancels speech on pause, resumes PA, and resets a new duty',async()=>{
  const saved={window:global.window,AudioContext:global.AudioContext,SpeechSynthesisUtterance:global.SpeechSynthesisUtterance,fetch:global.fetch,setTimeout:global.setTimeout,clearTimeout:global.clearTimeout};
  const gains=[],sources=[],utterances=[],generated=[],requests=[],timers=new Map();let nextTimer=0,cancelled=0;
- class Param {value=0;cancelScheduledValues(){}setTargetAtTime(v){this.value=v;}setValueAtTime(v){this.value=v;}exponentialRampToValueAtTime(v){this.value=v;}}
+ class Param {value=0;cancelScheduledValues(){}setTargetAtTime(v){this.value=v;}setValueAtTime(v){this.value=v;}exponentialRampToValueAtTime(v){this.value=v;}linearRampToValueAtTime(v){this.value=v;}}
  class Node {gain=new Param();frequency=new Param();playbackRate=new Param();connect(node){this.connected=node;}disconnect(){this.disconnected=true;}start(){this.started=true;}stop(){this.stopped=true;this.onended?.();}}
  class Context {
   currentTime=0;destination={};
@@ -66,6 +66,18 @@ test('audio bus mutes every loop, cancels speech on pause, resumes PA, and reset
   assert.equal(requests.length,9,'restart reuses the pack');
   assert.equal(timers.size,0,'old station PA cannot leak into a new duty');
   audio.update(approach,'coast');assert.equal(timers.size,1,'new duty may announce the station again');
+  const busIndex=gains.length;
+  audio.setMusic(true);
+  try {
+   const radio=gains[busIndex];
+   assert.equal(radio.connected,master);
+   assert.ok(radio.gain.value>0 && gains.length>busIndex+1);
+   audio.update(approach,'coast');
+   assert.equal(radio.gain.value,.1,'PA ducks the soundtrack');
+   audio.setMute(true);assert.equal(radio.gain.value,0);
+   audio.setMute(false);assert.ok(radio.gain.value>0);
+   audio.setActive(false);assert.equal(radio.gain.value,0);
+  } finally {audio.setMusic(false);}
   audio.setActive(false);
  } finally {for(const [key,value] of Object.entries(saved)){if(value===undefined)delete global[key];else global[key]=value;}}
 });

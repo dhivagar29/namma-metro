@@ -46,6 +46,8 @@ try {
  await page.locator('.doors:enabled').waitFor();
  assert.match(await page.locator('.stats').innerText(),/100 pts/);
  await page.screenshot({path:'artifacts/02-cab-whitefield.png'});
+ await page.keyboard.press('KeyR');
+ await page.locator('.radio[aria-pressed=true]').waitFor();
  await page.keyboard.press('KeyD');
  await page.locator('.doors:has-text("Closing")').waitFor();
  await page.locator('.power:enabled').waitFor();
@@ -63,6 +65,8 @@ try {
  await page.locator('.emergency[aria-pressed=true]').waitFor();
  await page.keyboard.up('Space');
  await page.keyboard.press('KeyM');await page.getByRole('button',{name:'Unmute sound'}).waitFor();
+ await page.keyboard.press('KeyR');
+ await page.locator('.radio[aria-pressed=false]').waitFor();
  await page.keyboard.press('Escape');await page.getByRole('button',{name:'Resume drive'}).waitFor();
  await page.screenshot({path:'artifacts/04-paused.png'});
  await click('Next conditions');

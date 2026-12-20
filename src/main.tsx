@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ArrowRight, Camera, Map, Pause, Play } from 'lucide-react';
+import { ArrowRight, Camera, Map, Pause, Play, Radio } from 'lucide-react';
 import { audio } from './audio';
 import { advance, cameras, clock, duties, loadCheckpoint, newRun, saveCheckpoint, type Duty, type Run, type Weather } from './duty';
 import { toggleDoors, type Control } from './simulation';
@@ -23,6 +23,7 @@ function App() {
   const [ready, setReady] = useState(false);
   const [camera, setCamera] = useState(0);
   const [muted, setMuted] = useState(false);
+  const [music, setMusic] = useState(false);
   const sim = useRef(newRun(duty));
   const input = useRef<Control>('coast');
   const [view, paint] = useState(sim.current);
@@ -45,6 +46,11 @@ function App() {
     setMuted(!muted);
   }, [muted]);
   const cycle = () => setCamera(i => (i + 1) % cameras.length);
+  const radio = useCallback(() => {
+    if (!music && muted) mute();
+    audio.setMusic(!music);
+    setMusic(!music);
+  }, [music, muted, mute]);
   function start(resume?: Run) {
     if (resume) setDuty(duties[0]);
     else if (duty === duties[0]) {
@@ -76,6 +82,7 @@ function App() {
       if (!driving) return;
       if (e.code === 'Escape') { e.preventDefault(); show('pause'); }
       if (e.code === 'KeyC') cycle();
+      if (e.code === 'KeyR') radio();
       if (e.code === 'KeyD') doors();
       if (keys[e.code] && input.current !== 'emergency') drive(keys[e.code]);
     }
@@ -94,7 +101,7 @@ function App() {
       window.removeEventListener('blur', blur);
       document.removeEventListener('visibilitychange', visibility);
     };
-  }, [started, driving, panel, mute, drive, doors, saved, duty]);
+  }, [started, driving, panel, mute, radio, drive, doors, saved, duty]);
 
   useEffect(() => {
     drive('coast');
@@ -138,6 +145,7 @@ function App() {
           <button title="Pause" onClick={() => show('pause')}><Pause fill="currentColor"/></button>
           <button title="Route map" onClick={() => show('map')}><Map/></button>
           <button title={`Camera: ${cameras[camera]} (C)`} onClick={cycle}><Camera/></button>
+          <button className="radio" title="Metro FM · music (R)" aria-pressed={music} onClick={radio}><Radio/></button>
         </Tools>
       </>}
     </> : <>
@@ -146,7 +154,7 @@ function App() {
       {conditions}
     </>}
     {panel === 'map' && <RouteMap duty={duty} change={setDuty} run={started ? view : undefined} close={close}/>}
-    {panel === 'help' && <Help close={close}/>}
+    {panel === 'help' && <Help close={() => show(started ? 'pause' : null)}/>}
     {panel === 'replace' && <Dialog title="Start over?" close={close}>
       <p>A new Purple Line drive will replace your saved stop. You can also continue your previous drive.</p>
       <button className="primary" onClick={() => start(saved!)}>Continue<ArrowRight/></button>

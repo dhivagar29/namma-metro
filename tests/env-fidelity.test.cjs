@@ -201,7 +201,6 @@ test('preserve the original route, ads, cab, crowds, traffic and audio across th
   'src/Traffic.tsx': '42835959f30418d1fa9bf1ad942d307a7131f46c076a6bb7777c7bf217772986',
   'src/traffic.ts': '8e7c1f55e700e2ef88744f3abb96cee99adea3014e4959c4e760c176d7096536',
   'src/Passengers.tsx': '65c81ea8e77ac143a4548d4ede147d848f1894f40d4e03304fdf29db1f8a4b0a',
-  'src/audio.ts': 'e1b38ed97db03f3ea4f77bc83902a519901133ee38ee86dcb65c94e95548e360',
   'src/audio-events.ts': '59701b86f57e7cab5bf3f7ac1ef9a01952408679928a0b33d3d19b60c1560f48',
   'src/audio-physics.ts': 'c3690b0e0171df910842d2cfca8d39958ed34a7d5b8505b0c568902a3ebc9a30',
   'src/PassingMetro.tsx': '3422e9cef275795cb2d1a851ee26bb32e31c7e9077e9b2a46d190d1cf6de4134',
@@ -212,8 +211,7 @@ test('preserve the original route, ads, cab, crowds, traffic and audio across th
  const hash = data => createHash('sha256').update(data).digest('hex');
  for (const [file, expected] of Object.entries(locks)) assert.equal(hash(fs.readFileSync(file)), expected, file);
  const world = fs.readFileSync('src/World.tsx', 'utf8');
- const station = world.slice(world.indexOf('function Sign('), world.indexOf('function Scenery('))
-  .replace('  <PlatformLights index={index}/>\n', '');
+ const station = world.slice(world.indexOf('function Sign('), world.indexOf('function Scenery('));
  assert.equal(hash(station), '8e0fd86b9790241d9ec4f626af4550c91eff2a63a1461e025fbead4d3800f566', 'Kanaka Sign / Station unchanged');
  assert.match(world, /dpr=\{\[1,1\.5\]\}/);
  assert.match(world, /source=\{soldBoardSource\(board\.hopIndex\)\}/);

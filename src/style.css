@@ -158,6 +158,7 @@ canvas { touch-action: none; }
 .track { margin-top: 8px; background: #ffffff26; height: 4px; border-radius: 6px; overflow: hidden; }
 .track i { display: block; height: 100%; background: linear-gradient(90deg,#ac69ff,#ff7dac); }
 .game .tools button { background: var(--panel); }
+.game .tools .radio[aria-pressed=true] { color: var(--gold); border-color: var(--gold); }
 .stats { top: calc(var(--inset) + 58px); right: var(--inset); display: flex; gap: 16px; padding: 10px 15px; font-size: 14px; font-weight: 650; }
 .stats span { display: flex; align-items: center; gap: 6px; }
 .stats span:first-child { color: var(--gold); }

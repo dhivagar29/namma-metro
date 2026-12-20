@@ -2,6 +2,7 @@ import { kannada, stations } from './routes';
 import type { Control, Simulation } from './simulation';
 import { audioEvents, type AudioEvent } from './audio-events';
 import { audioMix } from './audio-physics';
+import { MetroFM } from './radio';
 type Sound = AudioEvent | 'traction' | 'brake' | 'platform' | 'rail' | 'pass';
 // Keep the existing nine-file pack. Rail/air textures are tiny seeded buffers,
 // generated once after the operator starts a duty; no asset fetch or paid API.
@@ -17,6 +18,8 @@ class MetroAudio {
  private announced=new Set<number>();
  private active=false;
  private muted=false;
+ private radio?:MetroFM;
+ private music=false;
  private paUntil=0;
  private speechTimer?:ReturnType<typeof setTimeout>;
  private pendingStation?:number;
@@ -76,14 +79,21 @@ class MetroAudio {
  private stopOneShots() {for(const source of this.playing){try{source.stop();}catch{ /* Already ended. */ }}this.playing.clear();}
  setActive(active:boolean) {
   this.active=active;
+  this.setMusic(this.music);
   if(!active){this.cancelSpeech();this.stopOneShots();}
   if(this.ctx&&this.master){if(active)void this.ctx.resume().catch(()=>{});this.master.gain.setTargetAtTime(active&&!this.muted?.55:0,this.ctx.currentTime,.04);}
   if(active&&this.pendingStation!==undefined&&!this.muted)this.speak(this.pendingStation);
  }
  setMute(muted:boolean) {
   this.muted=muted;
+  this.setMusic(this.music);
   if(muted){this.cancelSpeech();this.stopOneShots();this.pendingStation=undefined;this.paUntil=0;}
   if(this.ctx&&this.master)this.master.gain.setTargetAtTime(this.active&&!muted?.55:0,this.ctx.currentTime,.03);
+ }
+ setMusic(enabled:boolean) {
+  this.music=enabled;
+  if(enabled && this.ctx && this.master) this.radio ??= new MetroFM(this.ctx,this.master);
+  this.radio?.play(enabled && this.active && !this.muted);
  }
  private track(source:AudioScheduledSourceNode,nodes:AudioNode[]) {
   this.playing.add(source);
@@ -131,6 +141,7 @@ class MetroAudio {
   }
   this.previous=next;
   if(!this.ctx)return;
+  this.radio?.duck(next.elapsed<this.paUntil);
   const duck=next.elapsed<this.paUntil?.35:1;
   const levels:Partial<Record<Sound,number>>={traction:mix.traction,brake:mix.brake,platform:mix.platform,rail:mix.rail,pass:mix.pass};
   for(const [name,loop] of this.loops){
