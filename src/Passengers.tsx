@@ -139,7 +139,7 @@ export function makeCrowd(index: number) {
  return { travelers, counts };
 }
 
-export const Passengers = memo(function Passengers({ index, simulation }: { index: number; simulation: MutableRefObject<Simulation> }) {
+export const Passengers = memo(function Passengers({ index, simulation, reverse }: { reverse:boolean; index: number; simulation: MutableRefObject<Simulation> }) {
  const meshes = useRef<Partial<Record<Shape, THREE.InstancedMesh>>>({});
  const crowd = useMemo(() => makeCrowd(index), [index]);
  const drape = useMemo(drapeGeometry, []);
@@ -153,12 +153,16 @@ export const Passengers = memo(function Passengers({ index, simulation }: { inde
  const pose = useCallback((elapsed: number, dwell: number, boarding: boolean, departed: boolean) => {
   const { root, joint, matrix, bones } = scratch;
   const offset=boarding?stationPosition(index)-simulation.current.position:0;
+  // Compact the visible bodies so the GPU never processes hidden parts.
+  const counts={round:0,taper:0,cloth:0,detail:0,drape:0};
+  const relative=simulation.current.position-stationPosition(index);
   for (const traveler of crowd.travelers) {
    const progress = traveler.boarder && boarding ? boardingProgress(dwell, traveler.delay) : 0;
    const hidden = traveler.boarder && (departed || progress >= 1);
    // Walk along the platform first, then turn across the threshold behind the cab.
    const along = smooth(Math.min(1, progress / .68)), across = smooth(Math.max(0, (progress - .55) / .45));
    const x = THREE.MathUtils.lerp(traveler.x, 1.06, across), z = THREE.MathUtils.lerp(traveler.z, traveler.doorZ+offset, along);
+   if(hidden || (reverse ? z+relative < -7 : z+relative>15))continue;
    const distance = Math.abs(z - traveler.z) + Math.abs(x - traveler.x);
    const walking = progress > 0 && progress < 1 ? Math.sin(Math.min(1, progress * 8) * Math.PI / 2) : 0;
    const stride = Math.sin(distance * 9) * .43 * walking;
@@ -187,11 +191,18 @@ export const Passengers = memo(function Passengers({ index, simulation }: { inde
    }
    for (const part of traveler.parts) {
     matrix.multiplyMatrices(bones[part.joint], part.matrix);
-    meshes.current[part.shape]!.setMatrixAt(part.slot, matrix);
+    const mesh=meshes.current[part.shape]!,i=counts[part.shape]++;
+    mesh.setMatrixAt(i, matrix);
+    mesh.setColorAt(i,scratch.color.set(part.color));
    }
   }
-  SHAPES.forEach(shape => { meshes.current[shape]!.instanceMatrix.needsUpdate = true; });
- }, [crowd, scratch, simulation, index]);
+  for(const shape of SHAPES){
+   const mesh=meshes.current[shape]!;
+   mesh.count=counts[shape];
+   mesh.instanceMatrix.needsUpdate=true;
+   if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;
+  }
+ }, [crowd, scratch, simulation, index, reverse]);
 
  useLayoutEffect(() => {
   SHAPES.forEach(shape => {
@@ -213,7 +224,9 @@ export const Passengers = memo(function Passengers({ index, simulation }: { inde
  useFrame(() => {
   const s = simulation.current;
   // Simulation time freezes with pause; upload at 30 Hz instead of every render.
-  const hz = Math.abs(s.position - stationPosition(index)) < 150 ? 30 : 10;
+  const delta=s.position-stationPosition(index);
+  if(reverse?delta< -122||delta>200:delta>56||delta< -720)return;
+  const hz = Math.abs(delta) < 150 ? 30 : 5;
   const tick = `${Math.floor(s.elapsed * hz)}:${s.target}:${s.doors}:${s.stops}:${Math.floor(s.dwell * hz)}`;
   if (last.current === tick) return;
   last.current = tick;
@@ -222,8 +235,8 @@ export const Passengers = memo(function Passengers({ index, simulation }: { inde
 
  return <group name={`platform-travelers-${index}`}>
   {SHAPES.map(shape => <instancedMesh key={shape} name={`travelers-${shape}`} ref={mesh => { if (mesh) meshes.current[shape] = mesh; }} args={[undefined, undefined, crowd.counts[shape]]}>
-   {shape === 'round' && <sphereGeometry args={[1,10,8]}/>}
-   {shape === 'taper' && <cylinderGeometry args={[1,.76,1,8]}/>}
+   {shape === 'round' && <sphereGeometry args={[1,7,5]}/>}
+   {shape === 'taper' && <cylinderGeometry args={[1,.76,1,6]}/>}
    {shape === 'cloth' && <cylinderGeometry args={[.66,1,1,10]}/>}
    {shape === 'detail' && <boxGeometry/>}
    {shape === 'drape' && <bufferGeometry onUpdate={geometry => geometry.computeVertexNormals()}>

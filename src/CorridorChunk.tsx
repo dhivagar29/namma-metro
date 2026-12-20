@@ -128,10 +128,13 @@ const Plates = memo(function Plates({ items }: { items: Plate[] }) {
  useEffect(()=>()=>{atlas.geometry.dispose();atlas.texture.dispose();atlas.material.dispose();},[atlas]);
  return <mesh geometry={atlas.geometry} material={atlas.material} dispose={null}/>;
 });
-export const CorridorChunk = memo(function CorridorChunk({ slice, distant }: { slice: CorridorSlice; distant: boolean }) {
+export const CorridorChunk = memo(function CorridorChunk({ slice, distant, lean }: { lean:boolean; slice: CorridorSlice; distant: boolean }) {
  const assets=useContext(AssetsContext)!;
  const kit=useMemo(()=>{
   const result=slice.tunnel?makeTunnel(slice):makeSurface(slice);
+  // A single moulded slab still carries both rails on small screens.
+  // Subpixel clips on every rail seat cost four instances per sleeper.
+  if(lean)result.steel=result.steel.filter(({s})=>s[0]!==.24 || s[2]!==.31);
   if(distant) {
    // Beyond 160 m, omit subpixel fasteners, sleepers and railings. Keep
    // continuous rail heads, deck, tunnel shells and building silhouettes.
@@ -140,11 +143,11 @@ export const CorridorChunk = memo(function CorridorChunk({ slice, distant }: { s
    }
   }
   return result;
- },[slice,distant]);
- return <group name={`corridor:${slice.key}:${slice.tunnel?'tunnel':slice.hop.layout}`} position={[0,0,-slice.start]}>
+ },[slice,distant,lean]);
+ return <group userData={{length:slice.end-slice.start}} name={`corridor:${slice.key}:${slice.tunnel?'tunnel':slice.hop.layout}`} position={[0,0,-slice.start]}>
   {BOX_SLOTS.map(slot=>kit[slot].length>0&&<Instances key={slot} items={kit[slot]} geometry={assets.box} material={assets[slot]}/>)}
   {kit.foliage.length>0&&<Instances items={kit.foliage} geometry={assets.canopy} material={assets.foliage}/>}
   {kit.round.length>0&&<Instances items={kit.round} geometry={assets.round} material={assets.solid}/>}
   {kit.plates.length>0&&<Plates items={kit.plates}/>}
  </group>;
-},(a,b)=>a.distant===b.distant&&a.slice.key===b.slice.key&&a.slice.start===b.slice.start&&a.slice.end===b.slice.end);
+},(a,b)=>a.lean===b.lean&&a.distant===b.distant&&a.slice.key===b.slice.key&&a.slice.start===b.slice.start&&a.slice.end===b.slice.end);

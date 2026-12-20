@@ -383,26 +383,31 @@ function lampTexture(){
  c.fillStyle=glow;c.fillRect(0,0,128,128);
  return new THREE.CanvasTexture(canvas);
 }
-export const PlayerTrain = memo(function PlayerTrain({simulation,weather,eastbound=false}: {weather:Weather;simulation: MutableRefObject<Simulation>;eastbound?:boolean}) {
+export const PlayerTrain = memo(function PlayerTrain({simulation,weather,eastbound=false,chase=false}: {chase?:boolean;weather:Weather;simulation: MutableRefObject<Simulation>;eastbound?:boolean}) {
  const horizon=useLoader(THREE.TextureLoader,`/${weather}.webp`);
  const sky=useRef(new THREE.Uniform(horizon));
  const reflectionTravel=useRef(new THREE.Uniform(0));
  sky.current.value=horizon;
  const halo=useMemo(lampTexture,[]);
  const train = useMemo(()=>makeTrain(eastbound), [eastbound]);
+ // The forward chase camera cannot see behind the first coach.
+ const visibleTrain=useMemo(()=>chase?{
+  details:train.details.filter(b=>b.p[2]-b.s[2]/2<15),
+  drums:train.drums.filter(b=>b.p[2]<15),
+ }:train,[train,chase]);
  const atlas = useMemo(()=>makeAtlas(eastbound), [eastbound]);
  const wheels = useRef<THREE.InstancedMesh>(null);
  const forward = useRef<THREE.Group>(null), aft = useRef<THREE.Group>(null), indicators = useRef<THREE.Group>(null);
  useLayoutEffect(() => {
   const mesh = wheels.current!, dummy = new THREE.Object3D(), color = new THREE.Color();
-  train.drums.forEach(({p,s,r,color:finish}, i) => {
+  visibleTrain.drums.forEach(({p,s,r,color:finish}, i) => {
    dummy.position.set(...p); dummy.scale.set(...s); dummy.rotation.set(...(r ?? [0,0,0]));
    dummy.updateMatrix(); mesh.setMatrixAt(i,dummy.matrix); mesh.setColorAt(i,color.set(finish));
   });
   mesh.instanceMatrix.needsUpdate = true;
   if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
   mesh.computeBoundingSphere();
- }, [train]);
+ }, [visibleTrain]);
  useEffect(() => () => {
   halo.dispose();train.skin.dispose(); train.decals.dispose(); atlas.dispose();
   train.leaves.forEach(leaf => leaf.glass.dispose());
@@ -421,11 +426,11 @@ export const PlayerTrain = memo(function PlayerTrain({simulation,weather,eastbou
   {SIDES.map(side=><sprite key={side} position={[side*.774,1.746,-.027]} scale={[1.04,.91,1]}>
    <spriteMaterial map={halo} transparent blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false}/>
   </sprite>)}
-  <Blocks items={train.details}/>
+  <Blocks items={visibleTrain.details}/>
   <Blocks items={train.lights} glow/>
   <group visible={!eastbound} ref={indicators}><Blocks items={train.indicators} glow/></group>
-  <instancedMesh ref={wheels} args={[undefined, undefined, train.drums.length]}>
-   <cylinderGeometry args={[1,1,1,24]}/><meshStandardMaterial roughness={.46} metalness={.34}/>
+  <instancedMesh ref={wheels} args={[undefined, undefined, visibleTrain.drums.length]}>
+   <cylinderGeometry args={[1,1,1,10]}/><meshStandardMaterial roughness={.46} metalness={.34}/>
   </instancedMesh>
   <mesh geometry={train.decals}><meshBasicMaterial map={atlas} alphaTest={.5} toneMapped={false}/></mesh>
   {!eastbound && train.leaves.map(leaf => <group key={leaf.dir} ref={leaf.dir < 0 ? forward : aft}>

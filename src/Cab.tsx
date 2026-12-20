@@ -1,4 +1,5 @@
-import { memo, useEffect, useMemo, useRef, type MutableRefObject, type ReactNode } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, type MutableRefObject, type ReactNode } from 'react';
+import { batchPanel } from './cab-batches';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -20,7 +21,7 @@ function Housing({ p, s, color, r = [0, 0, 0], radius = .025, rubber, metalness 
  p: V3; s: V3; color: string; r?: V3; radius?: number; rubber?: THREE.Texture; metalness?: number; slope?: number;
 }) {
  const geometry = useMemo(() => {
-  const g = new RoundedBoxGeometry(...s, 2, radius);
+  const g = new RoundedBoxGeometry(...s, 1, radius);
   if (slope) {
    // Shear the molded shell so the inclined fascia seats against it throughout.
    const vertices = g.getAttribute('position');
@@ -64,7 +65,7 @@ function Legend({ atlas, text, p, w = .38, h = .07, r = [0, 0, 0] }: {
 }
 function Disc({ p, radius, depth, color, metal = false }: { p: V3; radius: number; depth: number; color: string; metal?: boolean }) {
  return <mesh position={p} rotation={[Math.PI / 2, 0, 0]}>
-  <cylinderGeometry args={[radius, radius, depth, 24]}/>
+  <cylinderGeometry args={[radius, radius, depth, 16]}/>
   <meshStandardMaterial color={color} roughness={metal ? .35 : .62} metalness={metal ? .7 : .1}/>
  </mesh>;
 }
@@ -122,7 +123,7 @@ function makeDial(effort: boolean) {
 function Gauge({ p, radius, face, needle }: { p: V3; radius: number; face: THREE.Texture; needle: MutableRefObject<THREE.Group | null> }) {
  return <group position={p}>
   <Disc p={[0, 0, 0]} radius={radius + .022} depth={.052} color="#0c1316"/>
-  <mesh position={[0, 0, .032]}><torusGeometry args={[radius, .009, 8, 48]}/><meshStandardMaterial color="#8f9e99" metalness={.65} roughness={.35}/></mesh>
+  <mesh position={[0, 0, .032]}><torusGeometry args={[radius, .009, 5, 36]}/><meshStandardMaterial color="#8f9e99" metalness={.65} roughness={.35}/></mesh>
   <mesh position={[0, 0, .034]}><circleGeometry args={[radius - .01, 48]}/><meshBasicMaterial map={face} toneMapped={false}/></mesh>
   <group ref={needle} position={[0, 0, .043]}>
    <Box p={[0, radius * .34, 0]} s={[.009, radius * .79, .007]} color="#f3d19a"/>
@@ -153,6 +154,7 @@ export const Cab = memo(function Cab({ simulation, control, rain }: { rain:boole
  }, []);
  useEffect(() => () => Object.values(assets).forEach(texture => texture.dispose()), [assets]);
  const { atlas, rubber } = assets;
+ useLayoutEffect(()=>batchPanel(panel.current!,[lever.current!,speedNeedle.current!,effortNeedle.current!],atlas),[atlas,rain]);
  const details = useMemo<Block[]>(() => {
   const items: Block[] = [];
   // Demister grille and panel seams are instanced, including their screw slots.
@@ -297,7 +299,7 @@ export const Cab = memo(function Cab({ simulation, control, rain }: { rain:boole
   </group>
   <mesh position={[0, 3.13, -.41]}>
    <planeGeometry args={[4.33, 2.02]}/>
-   <meshPhysicalMaterial color="#bdd9d9" transparent opacity={.026} roughness={.15} metalness={0} depthWrite={false}/>
+   <meshBasicMaterial color="#889997" transparent opacity={.026} depthWrite={false}/>
   </mesh>
  </group>;
 });

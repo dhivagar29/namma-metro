@@ -1,3 +1,4 @@
+import { adjustQuality, resolution } from './render-budget';
 import { memo, Suspense, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
@@ -29,8 +30,9 @@ function softwareRenderer() {
  return /swiftshader|llvmpipe|software/i.test(renderer);
 }
 const software=softwareRenderer();
+const mobile=matchMedia('(pointer: coarse)').matches;
 const PURPLE = '#71358f';
-function Sign({ text, sub, p, width = 8, color = PURPLE, mark }: { text: string; sub: string; p: V3; width?: number; color?: string; mark?: 'kanaka' }) {
+function Sign({ text, sub, p, repeats, width = 8, color = PURPLE, mark }: { text: string; sub: string; p: V3; repeats?:V3[]; width?: number; color?: string; mark?: 'kanaka' }) {
  const texture = useMemo(() => {
   const canvas = document.createElement('canvas'); canvas.width = text==='S'?320:1536; canvas.height = 320;
   const ctx = canvas.getContext('2d')!;
@@ -69,11 +71,11 @@ function Sign({ text, sub, p, width = 8, color = PURPLE, mark }: { text: string;
   void document.fonts.load('48px "Noto Sans Kannada"').then(repaint).catch(()=>{});
   return()=>{disposed=true;document.fonts.removeEventListener('loadingdone',repaint);texture.dispose();};
  }, [texture]);
- return <mesh position={p}><planeGeometry args={[width, text==='S'?width:width * 320 / 1536]}/><meshBasicMaterial map={texture} side={THREE.DoubleSide} toneMapped={false} onBeforeCompile={shader=>{
+ return <>{(repeats??[p]).map((pos,i)=><mesh key={i} position={pos}><planeGeometry args={[width, text==='S'?width:width * 320 / 1536]}/><meshBasicMaterial map={texture} side={THREE.DoubleSide} toneMapped={false} onBeforeCompile={shader=>{
   shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
    vec2 signUv=gl_FrontFacing?vMapUv:vec2(1.-vMapUv.x,vMapUv.y);
    diffuseColor*=texture2D(map,signUv);`);
- }}/></mesh>;
+ }}/></mesh>)}</>;
 }
 const Station = memo(function Station({ index, simulation, reverse }: { reverse:boolean; index: number; simulation: MutableRefObject<Simulation> }) {
  const underground = index >= 19 && index <= 23;
@@ -118,17 +120,15 @@ const Station = memo(function Station({ index, simulation, reverse }: { reverse:
   }
   return blocks;
  }, [index,underground,reverse]);
- return <group position={[0,0,-stationPosition(index)]}>
+ return <group>
   <Blocks items={kit}/>
   <Platform index={index} simulation={simulation}/>
-  {[-28,14,64,108].map(z=><group key={z}>
-   <Sign text={stations[index]} sub={kannada[index]} p={[5,4.25,z]} width={6.1}/>
-   <Sign text={stations[index]} sub={kannada[index]} p={[-9.2,4.25,z]} width={6.1}/>
-  </group>)}
+  <Sign text={stations[index]} sub={kannada[index]} p={[5,4.25,-28]} width={6.1}
+   repeats={[-28,14,64,108].flatMap(z=>[[5,4.25,z],[-9.2,4.25,z]] as V3[])}/>
   <Sign text={index===22 ? 'MAJESTIC  ↔  GREEN LINE' : index>=1 ? 'KANAKA FILTERS' : 'NAMMA METRO · ನಮ್ಮ ಮೆಟ್ರೋ'} sub={index===22 ? 'ಹಸಿರು ಮಾರ್ಗ  /  INTERCHANGE' : index>=1 ? 'FICTIONAL DEMO · NOT A REAL BRAND' : 'PURPLE LINE  /  ಚಲ್ಲಘಟ್ಟ →'} p={[-2.1,underground?6.49:7.88,-37]} width={underground?10.6:16} mark={index>=1 && index!==22 ? 'kanaka' : undefined} color={index>=1 && index!==22 ? '#6b3d7a' : PURPLE}/>
   {!reverse && <Sign text="S" sub="6 CAR" p={[1.75,2.2,-3.92]} width={.69} color="#9e5413"/>}
   <Sign text="EXIT →" sub="ನಿರ್ಗಮನ" p={[6.1,2.8,-20]} width={1.3} color="#24674c"/>
-  <Passengers index={index} simulation={simulation}/>
+  <Passengers index={index} simulation={simulation} reverse={reverse}/>
  </group>;
 });
 function Scenery({ simulation, control, paused, cameraMode, weather, loaded, setDpr }: Props & {setDpr:(n:number)=>void}) {
@@ -140,7 +140,12 @@ function Scenery({ simulation, control, paused, cameraMode, weather, loaded, set
  const fog=useMemo(()=>new THREE.Color(palette.fog),[palette]);
  const dark=useMemo(()=>new THREE.Color('#151832'),[]);
  const sky=useRef<THREE.HemisphereLight>(null), sunLight=useRef<THREE.DirectionalLight>(null), fluorescent=useRef<THREE.PointLight>(null);
- const [eco,setEco]=useState(software);
+ const size=useThree(state=>state.size);
+ const [scale,setScale]=useState(1);
+ const eco=software || mobile || scale<.85;
+ useEffect(()=>{
+  setDpr(software?.65:resolution(size.width,size.height,devicePixelRatio,mobile)*scale);
+ },[size.width,size.height,scale,setDpr]);
 
  const samples=useRef({time:0,count:0});
  const slices=useMemo(()=>nearbySlices(chunk*CHUNK_M).filter(s=>!eco || s.start<(chunk+3)*CHUNK_M),[chunk,eco]);
@@ -157,15 +162,11 @@ function Scenery({ simulation, control, paused, cameraMode, weather, loaded, set
  },[gl,paused]);
  useFrame((_,dt)=>{
   const s=simulation.current;
-  if(!paused && !eco) {
+  if(!paused && !software && dt<1) {
    const batch=samples.current;
-   // One long shader compile or tab switch shouldn't permanently reduce quality.
-   batch.time+=Math.min(dt,.35);
-   if(++batch.count===12 || (batch.time>1.5 && batch.count>=5)) {
-    if(batch.time/batch.count>.055) {
-     setEco(true);
-     setDpr(batch.time/batch.count>.14 ? .65 : .9);
-    }
+   batch.time+=Math.min(.12,dt);
+   if(++batch.count>=15 && batch.time>=1.25) {
+    setScale(adjustQuality(scale,1000*batch.time/batch.count));
     batch.time=batch.count=0;
    }
   }
@@ -173,9 +174,14 @@ function Scenery({ simulation, control, paused, cameraMode, weather, loaded, set
   // A cell behind the camera is retained for reuse, but its very wide
   // ground bounding sphere would otherwise defeat frustum culling.
   if(moving.current)for(const cell of moving.current.children){
+   if(cell.name==='station'){
+    const z=cell.position.z+s.position;
+    cell.visible=reverse?z>=-122 && z<200:z<56 && z>-(eco?390:720);
+    continue;
+   }
    if(!cell.name.startsWith('corridor:'))continue;
    const start=cell.position.z+s.position;
-   cell.visible=reverse ? start > -40 : start<CHUNK_M+24 && start > -(isEnclosed(s.position)?180:eco?280:625);
+   cell.visible=reverse ? start > -14 && start < 215 : start<(cell.userData.length??CHUNK_M)+14 && start > -(isEnclosed(s.position)?180:eco?280:625);
   }
   const nextChunk=Math.floor(s.position/CHUNK_M);if(nextChunk!==chunk)setChunk(nextChunk);
   const chase=cameraMode==='Chase', cab=cameraMode==='Driver cab';
@@ -216,7 +222,7 @@ function Scenery({ simulation, control, paused, cameraMode, weather, loaded, set
   {weather==='Monsoon' && <Rain simulation={simulation}/>}
   <hemisphereLight ref={sky} args={[palette.sky,palette.ground,palette.fill]}/>
   <directionalLight ref={sunLight} position={[42,30,-47]} castShadow={!eco && weather!=='Night'}
-   shadow-mapSize-width={1536} shadow-mapSize-height={1536}
+   shadow-mapSize-width={1024} shadow-mapSize-height={1024}
    shadow-camera-left={-62} shadow-camera-right={62} shadow-camera-top={52} shadow-camera-bottom={-52}
    shadow-camera-near={1} shadow-camera-far={160} shadow-normalBias={.04} shadow-bias={-.0003} intensity={palette.intensity} color={palette.sun}/>
   <pointLight ref={fluorescent} position={[0,4,-10]} color="#b8dcff" intensity={10} distance={55} decay={1.2}/>
@@ -224,23 +230,24 @@ function Scenery({ simulation, control, paused, cameraMode, weather, loaded, set
   <group ref={moving}>
    <Traffic simulation={simulation}/>
    <CorridorAssets eco={eco}>{slices.map(slice=><CorridorChunk key={slice.key} slice={slice}
-    distant={slice.start >= (chunk+2)*CHUNK_M}/>)}</CorridorAssets>
+    distant={reverse?slice.end<=chunk*CHUNK_M-80:slice.start >= (chunk+2)*CHUNK_M}
+    lean={eco}/>)}</CorridorAssets>
    {billboards.map(board=><Billboard key={board.hopIndex} board={board} paused={paused} source={soldBoardSource(board.hopIndex)}/>)}
-   {nearby.map(index=><group key={index}>
+   {nearby.map(index=><group name="station" position={[0,0,-stationPosition(index)]} key={index}>
     <Station reverse={reverse} index={index} simulation={simulation}/>
-    <group position={[0,0,-stationPosition(index)]}><PlatformLights index={index}/></group>
+    <PlatformLights index={index}/>
    </group>)}
   </group>
   {cameraMode==='Driver cab' && <Cab rain={weather==='Monsoon'} simulation={simulation} control={control}/>}
-  {(cameraMode==='Chase'||reverse) && <PlayerTrain weather={weather} simulation={simulation}/>}
+  {(cameraMode==='Chase'||reverse) && <PlayerTrain chase={cameraMode==='Chase'} weather={weather} simulation={simulation}/>}
  </>;
 }
 export default memo(function World(props: Props) {
  // Keep the limit on Canvas itself so a pause, resize, or camera switch
  // cannot undo the renderer’s budget on the next configure call.
- const [dpr,setDpr]=useState<number|[number,number]>(software?.65:[1,1.5]);
+ const [dpr,setDpr]=useState(()=>software?.65:resolution(innerWidth,innerHeight,devicePixelRatio,mobile));
  return <Canvas shadows="percentage" camera={{fov:66,near:.32,far:850,position:[0,2.8,3]}} dpr={dpr}
-  frameloop={props.paused?'demand':'always'} gl={{antialias:!software,powerPreference:'high-performance'}}>
+  frameloop={props.paused?'demand':'always'} gl={{antialias:!software && !mobile,powerPreference:'high-performance'}}>
   <Suspense fallback={null}><Scenery {...props} setDpr={setDpr}/></Suspense>
  </Canvas>;
 });

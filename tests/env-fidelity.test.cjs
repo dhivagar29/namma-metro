@@ -211,7 +211,7 @@ test('preserve the original route, ads, motion and audio across the game rework'
  assert.match(station,/FICTIONAL DEMO · NOT A REAL BRAND/);
  assert.match(station,/MAJESTIC  ↔  GREEN LINE/);
  assert.match(station,/text=\{stations\[index\]\} sub=\{kannada\[index\]\}/);
- assert.match(world, /software\?\.65:\[1,1\.5\]/);
+ assert.match(world, /resolution\(size.width,size.height,devicePixelRatio,mobile\)/);
  assert.match(world, /dpr=\{dpr\}/);
  assert.match(world, /source=\{soldBoardSource\(board\.hopIndex\)\}/);
  assert.doesNotMatch(world, /<Track\s/, 'no duplicate camera-attached rail strip');
@@ -276,4 +276,18 @@ test('covered conductor rails run continuously on the non-platform side',()=>{
    });
   }
  }
+});
+
+test('display budgets cap fill rate and recover quality only after headroom',()=>{
+ const {resolution,adjustQuality}=load('render-budget');
+ for(const mobile of [true,false])for(const [w,h] of [[390,844],[1024,768],[3840,2160]]) {
+  const ratio=resolution(w,h,3,mobile);
+  assert.ok(ratio>0 && ratio<=1.6);
+  assert.ok(w*h*ratio*ratio<=(mobile?950001:2240001));
+ }
+ assert.equal(adjustQuality(1,17),1);
+ assert.equal(adjustQuality(1,70),.8);
+ assert.equal(adjustQuality(.6,80),.6);
+ assert.equal(adjustQuality(.8,33),.8);
+ assert.ok(adjustQuality(.8,16)>.8);
 });
