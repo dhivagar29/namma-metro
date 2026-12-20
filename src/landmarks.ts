@@ -58,8 +58,8 @@ function landmarkKit(k: SceneryKit, spec: ReturnType<typeof landmarkPlacements>[
   case 'office': {
    const height=31+rng()*25;
    for(const [dx,h,w] of [[-8,height,17],[10,height*.73,14]]) {
-    add(dx,h/2,0,w,h,depth,'#617b81');
-    windows(k,x+dx,g,z,w,h,depth,seed);
+    block(k.glass,[x+dx,g+h/2,z],[w,h,depth],'#77939d');
+    for(const edge of [-1,1])add(dx+edge*w/2,h/2,0,.5,h,depth+.6,'#acb5b1');
     roof(dx,h,0,w,depth);
     add(dx-side*w*.23,h+3.5,-5,w*.43,7,13,'#7d918b');
     block(k.glass,[x+dx-side*w*.23,g+h+3.5,z+1.6],[w*.39,4.8,.12],'#547778');
@@ -198,6 +198,12 @@ function landmarkKit(k: SceneryKit, spec: ReturnType<typeof landmarkPlacements>[
   case 'civic':
    add(0,6,0,30,12,26,tag==='Mayo_Hall'?'#a95848':color);
    roof(0,12,0,30,26);
+   add(0,.09,9,41,.17,52,'#78756e');
+   for(const dz of [-9,-4,1,6,11])for(const level of [3,7.5]){
+    block(k.glass,[x-side*15.05,g+level,z+dz],[.12,2.45,2.6],'#334344');
+    add(-side*15.17,level+1.27,dz,.63,.17,3.05,'#c6bbaa');
+   }
+   for(const u of [-18,18])tree(k,x+u,g,z+18,.93);
    add(0,.65,0,30.2,1.3,26.2,'#826e59');
    add(0,12.5,0,32,1,28,'#e4cbaa');add(0,10,14,32,1,3,'#dfc6a0');
    for(let dx=-12;dx<=12;dx+=4) {add(dx,5,14,.65,10,.65,'#ead7b5');block(k.glass,[x+dx,g+6,z+13.1],[2,4,.1],'#5d7773');}
@@ -206,7 +212,7 @@ function landmarkKit(k: SceneryKit, spec: ReturnType<typeof landmarkPlacements>[
    const h=tag==='hotel'||tag==='hotels'?33:19;
    for(const dx of [-10,10]) {
     const height=h+(dx<0?3:0), plaster=weathered(color,seed+dx,14);
-    add(dx,height/2,0,17,height,26,plaster);windows(k,x+dx,g,z,17,height,26,seed);
+    block(k.glass,[x+dx,g+height/2,z],[17,height,26],plaster);
     roof(dx,height,0,17,26,true);
     for(let y=3;y<height;y+=3.3) {
      add(dx,y,14,18,.25,2.3,'#d0c5ab');
@@ -237,6 +243,7 @@ export function makeSurface(slice: CorridorSlice): SceneryKit {
  guideway(k,slice);
  const rural=hop.tags.includes('peri_urban'), green=hop.tags.some(t=>['forest','campus_belt','university_fringe'].includes(t));
  const yard=hop.layout==='at-grade', rng=random(hop.i*9901+Math.floor(start/160)*31);
+ const landmarks=landmarkPlacements(hop);
  const hasLake=hop.tags.some(t=>LANDMARKS[t]?.kit==='lake');
  // Twenty-metre ground strips allow a continuous embankment at grade changes.
  for(let a=start;a<end;a+=20) {
@@ -244,7 +251,14 @@ export function makeSurface(slice: CorridorSlice): SceneryKit {
   block(k.solid,[-2,g-.3,z],[330,.6,b-a],rural?'#898568':green?'#6a7860':'#686f61');
   for(const side of [-1,1]) {
    const x=side===1?14:-18;
-   block(k.solid,[x,g+.04,z],[yard?7:12,.08,b-a],'#3a4147');
+   block(k.solid,[x,g+.04,z],[yard?7:12,.08,b-a],'#484a49');
+   if(!yard) {
+    block(k.concrete,[x-side*5.87,g+.34,z],[.33,.69,b-a],'#948e7e');
+    block(k.solid,[x-side*4.91,g+.13,z],[1.6,.25,b-a],'#525f33');
+    block(k.solid,[x-side*4.02,g+.13,z],[.18,.25,b-a],'#c9c2af');
+    block(k.solid,[x+side*3.6,g+.101,z],[.106,.02,b-a],'#c4c5b8');
+    block(k.solid,[x+side*5.65,g+.195,z],[.24,.22,b-a],'#a09c89');
+   }
    block(k.solid,[x+side*6.4,g+.16,z],[1.6,.3,b-a],'#9d988b');
    block(k.solid,[x-side*3.6,g+.105,z],[.12,.035,b-a],'#b4ad98');
    block(k.solid,[x,g+.1,z],[.13,.035,Math.min(7,b-a)],'#c7bf9e');
@@ -268,7 +282,30 @@ export function makeSurface(slice: CorridorSlice): SceneryKit {
   for(const side of [-1,1]) {
    const x=side===1?20:-25;
    if(!yard) {block(k.solid,[x,g+6,z],[.15,12,.15],'#8d9a90');block(k.glow,[x-side*1.3,g+11.7,z],[2.8,.12,.3],'#efd09b');}
-   if(!rural || rng()>.4) tree(k,x+side*.65,g,z+8,1.25+rng()*.95,green?'#547744':'#738749');
+   // Keep the 60–130 m sightline towards the near face of each landmark open.
+   const approach=landmarks.some(l=>l.side===side && l.distance-d>23 && l.distance-d<114);
+   if(!yard&&!hasLake&&!rural) {
+    // Low planting and compound walls frame the approaches. The taller
+    // neighbourhood behind each civic plot is well beyond the sign plane.
+    if(approach){
+     tree(k,x+side*1.2,g,z+6,.82);
+     tree(k,x+side*5.5,g,z-9,.75);
+     block(k.concrete,[x+side*6,g+.92,z],[.29,1.84,39],'#a59883');
+     block(k.solid,[x+side*6,g+1.93,z],[.36,.2,39],'#cfc5a7');
+    }
+    const row=side*(70+4*Math.sin(d*.31));
+    tree(k,row-side*8,g,z+3,1.8+.4*Math.sin(d*.61));
+    tree(k,row-side*6,g,z-13,1.65+.45*Math.cos(d*.81));
+    if(approach && !green) {
+     const high=3.4*(4+Math.abs(Math.floor(Math.sin(d*.1)*4)));
+     block(k.glass,[row+side*5,g+high/2,z],[13,high,23],'#bfb1a4');
+     block(k.concrete,[row+side*5,g+high,z],[13.6,.55,23.6],'#b9b4ae');
+    }
+   }
+   if(!approach&&!yard&&!rural&&!hasLake && (Math.floor(d/40)+side*3)%3!==0){
+    tree(k,x+side*(1.3+Math.sin(d)),g,z-13,1.13+.29*Math.cos(d*.41));
+   }
+   if((!rural || rng()>.4) && !approach) tree(k,x+side*.65,g,z+8,1.25+rng()*.95,green?'#547744':'#738749');
    // A second, lower horizon behind the named landmarks. Never mask lakes.
    if(!yard&&!hasLake&&!rural&&d%ENV_BUDGET.horizonSpacing===0) {
     const x2=side*(76+rng()*33),h=green?7+rng()*9:12+rng()*(hop.i<10?29:18),w=11+rng()*11;
@@ -280,13 +317,13 @@ export function makeSurface(slice: CorridorSlice): SceneryKit {
    }
   }
  }
- const landmarks=landmarkPlacements(hop);
+
  for(const spec of landmarks) if(spec.distance>=start&&spec.distance<end) landmarkKit(k,spec,start);
  // Infill the gaps between authored landmarks. Keep the waterfront and yard
  // views clear; tree and building slots are stable across streaming seams.
  if(!yard && !hasLake) {
   for(let d=Math.ceil(start/32)*32;d<end;d+=32) for(const side of [-1,1]) {
-   if(landmarks.some(l=>l.side===side && Math.abs(d-l.distance)<58)) continue;
+   if(landmarks.some(l=>l.side===side && d-l.distance> -83 && d-l.distance<58)) continue;
    const seed=Math.floor(d/32)+side*211, r=random(Math.imul(seed,17077));
    const g=groundHeight(d), z=start-d, x=side*(34+r()*7);
    if(rural || green || r()<.14) {
@@ -294,18 +331,31 @@ export function makeSurface(slice: CorridorSlice): SceneryKit {
     tree(k,x+side*8,g,z+12,1.1+r(), '#a4476c');
     continue;
    }
-   const floors=3+Math.floor(r()*4),h=floors*3.4,w=14+r()*7;
+   const floors=3+Math.floor(r()*5),h=floors*3.4,w=14+r()*7;
    const paint=['#ce987d','#decaac','#95a7ac','#9c919d'][Math.floor(r()*4)];
    const face=x-side*w/2;
    block(k.glass,[x,g+h/2,z],[w,h,23],paint);
    block(k.concrete,[x,g+h,z],[w+.8,.43,24],'#dbd5c6');
    block(k.solid,[x+2,g+h+1.1,z-4],[6,2.2,7],paint);
    block(k.concrete,[x+2,g+h+2.23,z-4],[6.5,.19,7.5],'#c3bdb1');
+   // Offset roof tanks, stair cores, parapets and vertical service shafts.
+   if(seed%3!==0){
+    const u=x+side*w*.23;
+    block(k.solid,[u,g+h+.96,z+5],[2.35,1.8,2.15],'#3e4748');
+    block(k.concrete,[u,g+h+1.94,z+5],[2.48,.17,2.25],'#646b68');
+   }
+   for(const xEdge of [-1,1])
+    block(k.concrete,[x+xEdge*(w/2-.14),g+h+.49,z],[.28,.65,23.3],'#aaa499');
    for(let floor=1;floor<floors;floor++) {
     const balcony=floor>1 && seed%3!==0;
     block(k.concrete,[face-side*.28,g+floor*3.4,z],[balcony?1.75:.77,.2,23.2],'#c8bfab');
-    if(balcony)block(k.steel,[face-side*1.1,g+floor*3.4+.51,z],[.1,.88,22.5],'#505e61');
+    if(balcony){
+     block(k.steel,[face-side*1.1,g+floor*3.4+.93,z],[.085,.08,22.5],'#505e61');
+     block(k.concrete,[face-side*1.1,g+floor*3.4+.35,z],[.13,.52,22.5],'#918e82');
+    }
    }
+   if(seed%3!==0)for(const dz of [-7.5,-3,3,7.5])
+    block(k.steel,[face-side*1.1,g+(h+6.8)/2,z+dz],[.078,h-6.8,.078],'#494c4b');
    for(const dz of [-10.9,10.9])block(k.solid,[face-side*.5,g+h/2,z+dz],[1,h,.54],paint);
    block(k.solid,[face-side*1.1,g+2.5,z],[2.6,.18,21],seed%2?'#ad5639':'#245a5d',[0,0,side*.13]);
    block(k.glow,[face-side*1.8,g+2.43,z],[.13,.08,18],'#ffcf92');

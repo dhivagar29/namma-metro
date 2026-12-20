@@ -1,6 +1,6 @@
-import { adjustQuality, resolution } from './render-budget';
+import { adjustQuality, displayDistance, resolution } from './render-budget';
 import { memo, Suspense, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
-import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { Canvas, useFrame, useLoader, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { kannada, stations, stationPosition } from './routes';
 import type { Control, Simulation } from './simulation';
@@ -18,7 +18,7 @@ import { nearbyBillboards, soldBoardSource } from './billboards';
 import { PlayerTrain } from './PlayerTrain';
 import { Horizon, palettes, PlatformLights, Rain } from './Atmosphere';
 import type { Weather, Camera } from './duty';
-type Props = { simulation: MutableRefObject<Simulation>; control: MutableRefObject<Control>; paused: boolean; cameraMode: Camera; weather: Weather; loaded: () => void };
+type Props = { stepTime: MutableRefObject<number>; simulation: MutableRefObject<Simulation>; control: MutableRefObject<Control>; paused: boolean; cameraMode: Camera; weather: Weather; loaded: () => void };
 // Avoid starting a software renderer with MSAA and a shadow atlas. Keep
 // hardware quality adaptive too, since mobile fill rate varies considerably.
 function softwareRenderer() {
@@ -31,8 +31,11 @@ function softwareRenderer() {
 }
 const software=softwareRenderer();
 const mobile=matchMedia('(pointer: coarse)').matches;
+// Fetch independent maps together when the lazy 3D bundle starts.
+for(const asset of ['facades','windows','rain-tree'])
+ useLoader.preload(THREE.TextureLoader,'/textures/'+asset+'.webp');
 const PURPLE = '#71358f';
-function Sign({ text, sub, p, repeats, width = 8, color = PURPLE, mark }: { text: string; sub: string; p: V3; repeats?:V3[]; width?: number; color?: string; mark?: 'kanaka' }) {
+function Sign({ text, sub, p, repeats=[], width = 8, color = PURPLE, mark }: { text: string; sub: string; p: V3; repeats?:V3[]; width?: number; color?: string; mark?: 'kanaka' }) {
  const texture = useMemo(() => {
   const canvas = document.createElement('canvas'); canvas.width = text==='S'?320:1536; canvas.height = 320;
   const ctx = canvas.getContext('2d')!;
@@ -71,7 +74,7 @@ function Sign({ text, sub, p, repeats, width = 8, color = PURPLE, mark }: { text
   void document.fonts.load('48px "Noto Sans Kannada"').then(repaint).catch(()=>{});
   return()=>{disposed=true;document.fonts.removeEventListener('loadingdone',repaint);texture.dispose();};
  }, [texture]);
- return <>{(repeats??[p]).map((pos,i)=><mesh key={i} position={pos}><planeGeometry args={[width, text==='S'?width:width * 320 / 1536]}/><meshBasicMaterial map={texture} side={THREE.DoubleSide} toneMapped={false} onBeforeCompile={shader=>{
+ return <>{([p,...repeats]).map((pos,i)=><mesh key={i} position={pos}><planeGeometry args={[width, text==='S'?width:width * 320 / 1536]}/><meshBasicMaterial map={texture} side={THREE.DoubleSide} toneMapped={false} onBeforeCompile={shader=>{
   shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
    vec2 signUv=gl_FrontFacing?vMapUv:vec2(1.-vMapUv.x,vMapUv.y);
    diffuseColor*=texture2D(map,signUv);`);
@@ -124,14 +127,14 @@ const Station = memo(function Station({ index, simulation, reverse }: { reverse:
   <Blocks items={kit}/>
   <Platform index={index} simulation={simulation}/>
   <Sign text={stations[index]} sub={kannada[index]} p={[5,4.25,-28]} width={6.1}
-   repeats={[-28,14,64,108].flatMap(z=>[[5,4.25,z],[-9.2,4.25,z]] as V3[])}/>
+   repeats={[[-9.2,4.25,-28],...[14,64,108].flatMap(z=>[[5,4.25,z],[-9.2,4.25,z]] as V3[])]}/>
   <Sign text={index===22 ? 'MAJESTIC  ↔  GREEN LINE' : index>=1 ? 'KANAKA FILTERS' : 'NAMMA METRO · ನಮ್ಮ ಮೆಟ್ರೋ'} sub={index===22 ? 'ಹಸಿರು ಮಾರ್ಗ  /  INTERCHANGE' : index>=1 ? 'FICTIONAL DEMO · NOT A REAL BRAND' : 'PURPLE LINE  /  ಚಲ್ಲಘಟ್ಟ →'} p={[-2.1,underground?6.49:7.88,-37]} width={underground?10.6:16} mark={index>=1 && index!==22 ? 'kanaka' : undefined} color={index>=1 && index!==22 ? '#6b3d7a' : PURPLE}/>
   {!reverse && <Sign text="S" sub="6 CAR" p={[1.75,2.2,-3.92]} width={.69} color="#9e5413"/>}
   <Sign text="EXIT →" sub="ನಿರ್ಗಮನ" p={[6.1,2.8,-20]} width={1.3} color="#24674c"/>
   <Passengers index={index} simulation={simulation} reverse={reverse}/>
  </group>;
 });
-function Scenery({ simulation, control, paused, cameraMode, weather, loaded, setDpr }: Props & {setDpr:(n:number)=>void}) {
+function Scenery({ stepTime, simulation, control, paused, cameraMode, weather, loaded, setDpr }: Props & {setDpr:(n:number)=>void}) {
  const moving=useRef<THREE.Group>(null);
  const [chunk,setChunk]=useState(()=>Math.floor(simulation.current.position/CHUNK_M));
  const {camera,gl,scene}=useThree(); const look=useRef({x:0,y:0,dragging:false});
@@ -170,7 +173,7 @@ function Scenery({ simulation, control, paused, cameraMode, weather, loaded, set
     batch.time=batch.count=0;
    }
   }
-  if(moving.current) moving.current.position.z=s.position;
+  if(moving.current) moving.current.position.z=paused?s.position:displayDistance(s.position,s.speed,performance.now()-stepTime.current);
   // A cell behind the camera is retained for reuse, but its very wide
   // ground bounding sphere would otherwise defeat frustum culling.
   if(moving.current)for(const cell of moving.current.children){
@@ -228,7 +231,7 @@ function Scenery({ simulation, control, paused, cameraMode, weather, loaded, set
   <pointLight ref={fluorescent} position={[0,4,-10]} color="#b8dcff" intensity={10} distance={55} decay={1.2}/>
   <PassingMetro eco={eco} weather={weather} simulation={simulation}/>
   <group ref={moving}>
-   <Traffic simulation={simulation}/>
+   <Traffic simulation={simulation} reverse={reverse}/>
    <CorridorAssets eco={eco}>{slices.map(slice=><CorridorChunk key={slice.key} slice={slice}
     distant={reverse?slice.end<=chunk*CHUNK_M-80:slice.start >= (chunk+2)*CHUNK_M}
     lean={eco}/>)}</CorridorAssets>

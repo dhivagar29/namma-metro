@@ -1,11 +1,10 @@
 import { block, ENV_BUDGET, random, weathered, type SceneryKit } from './environment';
 
 export function tree(k: SceneryKit, x: number, y: number, z: number, scale: number, color = '#405f48') {
- block(k.solid, [x, y + 2.7 * scale, z], [.32 * scale, 5.4 * scale, .31 * scale], '#6a5c49');
- block(k.solid, [x + .7 * scale, y + 4.1 * scale, z], [.28 * scale, 3 * scale, .3 * scale], '#776950', [0, 0, -.55]);
- block(k.foliage, [x - .8 * scale, y + 5.7 * scale, z], [3.7 * scale, 2.2 * scale, 3.3 * scale], color, [0,x*.71,.12]);
- block(k.foliage, [x + 2 * scale, y + 5.5 * scale, z + .8 * scale], [2.8 * scale, 1.9 * scale, 2.6 * scale], '#91aa59', [.18,z*.12,0]);
- block(k.foliage, [x + .4 * scale, y + 7 * scale, z - .5 * scale], [2.7 * scale, 1.5 * scale, 2.6 * scale], '#a8b959');
+ const variation=Math.sin(x*71+z*53);
+ const width=(8.2+variation*1.6)*scale;
+ const tint=color==='#a4476c'?'#efb1a4':color==='#547744'?'#b9e5c5':variation>0?'#e2e7c6':'#c1d4bf';
+ block(k.foliage,[x,y,z],[width,(8.5-variation*.88)*scale,width*.94],tint,[0,x*.71+variation,0]);
 }
 
 export function roofline(k: SceneryKit, x: number, y: number, z: number, w: number, d: number, seed: number, tank = false) {
@@ -61,12 +60,9 @@ export function horizonBuilding(k: SceneryKit, x: number, y: number, z: number, 
  const color = weathered(palette[Math.abs(seed) % palette.length], seed);
  const facing = x > 0 ? -1 : 1, depth = 25;
  block(k.solid, [x, y + 2, z], [w + 5, 4, depth + 4], '#7f8778');
- block(k.solid, [x, y + h / 2, z], [w, h, depth], color);
+ block(k.glass, [x, y + h / 2, z], [w, h, depth], color);
  block(k.solid, [x - facing * w * .17, y + h + 1.9, z - 3], [w * .67, 3.8, 16], color);
  block(k.concrete, [x, y + h + .2, z], [w + .7, .4, depth + .7], '#c6c3ad');
  block(k.steel, [x, y + h + 4.25, z - 3], [w * .5, .7, 8], '#68776d');
- for (let floor = 5; floor < h - 1; floor += 7) {
-  block(k.glass, [x, y + floor, z + 12.55], [w - 1, 2.9, .1], '#526f70');
-  block(k.glass, [x + facing * (w / 2 + .05), y + floor, z], [.1, 2.9, 23], '#607b78');
- }
+ // Window bays and shading for all four sides are sampled in the facade material.
 }

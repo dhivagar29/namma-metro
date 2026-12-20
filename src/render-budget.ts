@@ -8,3 +8,9 @@ export function adjustQuality(scale:number,frameMs:number) {
  if(frameMs<22)return Math.min(1,scale+.05);
  return scale;
 }
+
+// Smooth the distance between 50 Hz physics ticks on 60/90/120 Hz displays.
+// The next fixed step remains authoritative, even on a long or dropped frame.
+export function displayDistance(position:number,speed:number,sinceStepMs:number) {
+ return position + speed*Math.max(0,Math.min(20,sinceStepMs))*.001;
+}

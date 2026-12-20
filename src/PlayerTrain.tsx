@@ -7,8 +7,8 @@ import { Blocks, type Block, type V3 } from './geometry';
 import { BOARDING_START, DOOR_CLOSE_TIME, type Simulation } from './simulation';
 import { RAIL_OFFSET, RAIL_TOP } from './track-environment';
 
-const SILVER = '#d7dfe3', PEARL = '#f3f5f2', PURPLE = '#812baf', PLUM = '#502073';
-const RUBBER = '#202637', STEEL = '#8999a5', INK = '#344152';
+const SILVER = '#acb5ba', PEARL = '#ced4d4', PURPLE = '#682982', PLUM = '#38194d';
+const RUBBER = '#111821', STEEL = '#72818a', INK = '#344152';
 const SIDES = [-1, 1];
 const LENGTH = 20, PITCH = 20.8, DOORS = [3.1, 7.7, 12.3, 16.9];
 const HALF_DOOR = .8;
@@ -17,50 +17,26 @@ const HALF_DOOR = .8;
 // The glass includes a second, warmer layer behind the reflected skyline.
 type Tile = [number, number, number, number];
 const WINDOW: Tile = [0, 0, 1024, 512], PANE: Tile = [1024, 0, 256, 512];
-const CAB: Tile = [1280, 0, 256, 512], FAN: Tile = [0, 512, 512, 512];
+const QUIET: Tile = [1536,0,512,512], CAB: Tile = [1280, 0, 256, 512], FAN: Tile = [0, 512, 512, 512];
 const DEST: Tile = [512, 512, 1024, 160], BADGE: Tile = [512, 672, 1024, 240];
 const CAUTION: Tile = [512, 912, 1024, 112];
-function makeAtlas(eastbound:boolean) {
+function makeAtlas(eastbound:boolean, windows:HTMLImageElement) {
  const canvas = document.createElement('canvas');
- canvas.width = 1536; canvas.height = 1024;
+ canvas.width = 2048; canvas.height = 1024;
  const ctx = canvas.getContext('2d')!;
- function glass([x, y, w, h]: Tile, cab = false) {
+ // Two compartments and a narrow crop for the sliding door lights.
+ const half=windows.height/2;
+ function pane([x,y,w,h]:Tile,from:number,top:number,width:number) {
   ctx.save();
-  ctx.translate(x, y);
-  ctx.fillStyle = '#151b27';
-  ctx.beginPath(); ctx.roundRect(5, 5, w - 10, h - 10, 51); ctx.fill();
-  ctx.strokeStyle = '#647683'; ctx.lineWidth = 5; ctx.stroke();
-  ctx.beginPath(); ctx.roundRect(21, 21, w - 42, h - 42, 35); ctx.clip();
-  const tint = ctx.createLinearGradient(0, 0, 0, h);
-  tint.addColorStop(0, '#152331'); tint.addColorStop(.32, '#426072');
-  tint.addColorStop(.67, cab ? '#263747' : '#967963'); tint.addColorStop(1, '#1c2937');
-  ctx.fillStyle = tint; ctx.fillRect(0, 0, w, h);
-  if (!cab) {
-   ctx.fillStyle = '#ecbe8155'; ctx.fillRect(0, 55, w, 102);
-   ctx.fillStyle = '#ffdfa4'; ctx.fillRect(0, 80, w, 16);
-   ctx.fillStyle = '#ffeaca'; ctx.fillRect(0, 85, w, 4);
-   ctx.fillStyle = '#253041'; ctx.fillRect(0, 154, w, 9);
-   for (let i = 74; i < w; i += 148) {
-    ctx.strokeStyle = '#ffdfa1'; ctx.lineWidth = 5; ctx.beginPath();
-    ctx.moveTo(i, 160); ctx.lineTo(i, 210); ctx.moveTo(i, 210);
-    ctx.lineTo(i - 18, 241); ctx.lineTo(i + 18, 241); ctx.closePath(); ctx.stroke();
-    ctx.fillStyle = '#334254'; ctx.fillRect(i - 70, 416, 138, 80);
-   }
-   if (w > 500) {
-    for (const i of [115, 750, 872]) {
-     ctx.fillStyle = '#1c2531b0'; ctx.beginPath(); ctx.arc(i, 364, 42, 0, Math.PI * 2); ctx.fill();
-     ctx.beginPath(); ctx.roundRect(i - 72, 396, 144, 120, 50); ctx.fill();
-    }
-    ctx.fillStyle = '#cba276'; ctx.fillRect(284, 96, 9, 400);
-    ctx.fillStyle = '#192430'; ctx.fillRect(504, 0, 16, h);
-   }
-  }
-  ctx.transform(1, 0, -.43, 1, w * .33, 0);
-  ctx.fillStyle = '#d8fbff10'; ctx.fillRect(0, 0, w * .25, h);
-  ctx.fillRect(w * .29, 0, w * .046, h);
+  ctx.beginPath();ctx.roundRect(x+2,y+2,w-4,h-4,46);ctx.clip();
+  ctx.drawImage(windows,from,top,width,half,x,y,w,h);
+  ctx.strokeStyle='#161e25';ctx.lineWidth=14;ctx.stroke();
   ctx.restore();
  }
- glass(WINDOW); glass(PANE); glass(CAB, true);
+ pane(WINDOW,0,0,windows.width);
+ pane(QUIET,0,half,windows.width);
+ pane(PANE,windows.width*.26,half,windows.width*.245);
+ pane(CAB,windows.width*.55,half,windows.width*.28);
 
  // Swept impeller blades, concentric wire guard and cast hub.
  ctx.save(); ctx.translate(256, 768);
@@ -88,6 +64,10 @@ function makeAtlas(eastbound:boolean) {
  ctx.fillStyle = '#121924'; ctx.fillRect(516, 516, 1016, 152);
  ctx.fillStyle = '#ffb856'; ctx.font = 'bold 101px monospace';
  ctx.fillText(eastbound?'WHITEFIELD':'CHALLAGHATTA', 1024, 598, 960);
+ // LED dot mask and slightly inset black bezel.
+ ctx.fillStyle='#11181ba6';
+ for(let i=516;i<1530;i+=7)ctx.fillRect(i,516,2,152);
+ for(let i=517;i<662;i+=7)ctx.fillRect(516,i,1016,2);
  ctx.fillStyle = '#f3efff'; ctx.font = 'bold 133px sans-serif';
  ctx.fillText('NAMMA METRO', 1024, 790, 972);
  ctx.fillStyle = '#181b24'; ctx.fillRect(516, 916, 1016, 104);
@@ -114,7 +94,7 @@ class Surface {
    this.colors.push(...hi, ...lo, ...lo, ...hi);
   } else {
    const [x, y, w, h] = finish;
-   const u = x / 1536, v = 1 - y / 1024, right = u + w / 1536, bottom = v - h / 1024;
+   const u = x / 2048, v = 1 - y / 1024, right = u + w / 2048, bottom = v - h / 1024;
    this.uv.push(u, v, u, bottom, right, bottom, right, v);
   }
  }
@@ -138,12 +118,12 @@ class Surface {
 // above the line. Wrapping these around the corners keeps the stripes continuous.
 const PROFILE: [number, number, number, string][] = [
  [.665,1.18,.19,INK], [.748,1.31,.075,STEEL], [.835,1.37,.027,PLUM],
- [.92,1.37,.01,PURPLE], [1.02,1.37,0,PURPLE], [1.47,1.37,.04,'#b166d8'],
+ [.92,1.37,.01,PURPLE], [1.02,1.37,0,PURPLE], [1.47,1.37,.04,'#9759aa'],
  [1.515,1.37,.045,PEARL], [1.57,1.37,.05,PLUM], [1.595,1.37,.055,SILVER],
  [1.81,1.37,.083,PEARL], [1.92,1.37,.1,SILVER], [2.03,1.37,.133,SILVER],
  [2.69,1.37,.331,SILVER], [3.10,1.37,.454,PEARL], [3.17,1.37,.475,PLUM],
- [3.22,1.37,.49,PURPLE], [3.355,1.352,.54,'#ad65cd'], [3.386,1.345,.56,PURPLE],
- [3.445,1.31,.606,PURPLE], [3.493,1.249,.673,'#a14dc2'], [3.535,1.145,.76,PEARL],
+ [3.22,1.37,.49,PURPLE], [3.355,1.352,.54,'#9657a3'], [3.386,1.345,.56,PURPLE],
+ [3.445,1.31,.606,PURPLE], [3.493,1.249,.673,'#773a90'], [3.535,1.145,.76,PEARL],
  [3.56,.99,.84,'#c2cdd2'],
 ];
 
@@ -216,6 +196,12 @@ export function makeTrain(eastbound=false) {
   for (const dz of [1.9,18.1]) box([0,2.008,z+dz],[2.59,2.19,.065],'#9ca8ae');
   for (const side of SIDES) {
    // Folded skirt, panel joints and a shadow line at the floor extrusion.
+   // Corrugated waist panels, underframe cable channels and recessed door runners.
+   for(const y of [1.58,1.635,1.69]){
+    for(const bay of [5.4,10,14.6])
+     box([side*1.373,y,z+bay],[.014,.019,2.86],'#68727b');
+   }
+   box([side*1.199,.395,mid],[.056,.049,12.42],'#101921');
    box([side*1.339,.81,mid],[.061,.039,17.07],'#2b303e');
    box([side*1.367,.903,mid],[.025,.021,17.1],PEARL);
    for(const bay of [5.4,10,14.6]) {
@@ -228,11 +214,11 @@ export function makeTrain(eastbound=false) {
     box([side*1.11,1.365,z+bay],[.45,.13,2.52],'#7b4d91');
     box([side*1.29,1.65,z+bay],[.12,.48,2.51],'#775291');
     for (const dir of SIDES) box([side*.88,2.13,z+bay+dir*1.26],[.038,1.98,.038],'#f6bd59');
-    decals.side(side*1.378,2.355,z+bay,2.44,1.13,WINDOW);
+    decals.side(side*1.378,2.355,z+bay,2.49,1.145,(car+Math.floor(bay))%3===0?QUIET:WINDOW);
    }
    lights.push({p:[side*.76,3.087,mid],s:[.13,.03,18.14],color:'#ffe1aa'});
-   if (car !== 0) decals.side(side*1.378,2.355,z+1.12,1.66,1.1,WINDOW);
-   if (car !== 5) decals.side(side*1.378,2.355,z+18.88,1.66,1.1,WINDOW);
+   if (car !== 0) decals.side(side*1.378,2.355,z+1.12,1.66,1.1,QUIET);
+   if (car !== 5) decals.side(side*1.378,2.355,z+18.88,1.66,1.1,QUIET);
    decals.side(side*1.377,1.24,mid,1.18,.273,BADGE);
    for (const d of DOORS) {
     const center = z+d;
@@ -250,7 +236,7 @@ export function makeTrain(eastbound=false) {
      panels.push(
       {p:[side*1.402,2.015,lz],s:[.038,2.16,.795],color:SILVER},
       {p:[side*1.423,1.216,lz],s:[.009,.504,.79],color:PURPLE},
-      {p:[side*1.422,1.492,lz],s:[.01,.043,.79],color:'#b166d8'},
+      {p:[side*1.422,1.492,lz],s:[.01,.043,.79],color:'#9759aa'},
       {p:[side*1.407,2.015,center+leaf.dir*.014],s:[.046,2.161,.026],color:RUBBER},
      );
      glass.side(side*1.428,2.355,lz,.603,1.165,PANE);
@@ -342,8 +328,16 @@ export function makeTrain(eastbound=false) {
   }
   for (const side of SIDES) {
    decals.side(side*1.378,2.526,at(1.258),.638,.987,CAB);
-   box([side*.771,1.747,at(.061)],[.372,.169,.065],RUBBER,[dir*.12,0,0]);
-   lights.push({p:[side*.774,1.746,at(.026)],s:[.269,.078,.024],r:[dir*.12,0,0],color:dir === 1 ? '#fff6d7' : '#ff3c37'});
+   box([side*.764,1.752,at(.062)],[.437,.213,.071],INK,[dir*.12,0,0]);
+   box([side*.764,1.752,at(.038)],[.405,.181,.058],RUBBER,[dir*.12,0,0]);
+   // Marker and main-beam bezels in the tapered nose.
+   drums.push({p:[side*.87,1.746,at(.008)],s:[.071,.029,.071],r:[Math.PI/2,0,0],color:STEEL});
+   box([side*.936,1.348,at(.059)],[.017,.47,.029],PLUM);
+   box([side*1.014,2.387,at(.249)],[.023,.73,.037],RUBBER,[dir*.291,0,0]);
+   for(let v=0;v<4;v++)box([side*.741,1.05+v*.047,at(.011+v*.004)],[.23,.019,.041],PLUM);
+   for(let v=0;v<5;v++)box([side*1.374,2.94-v*.045,at(1.888)],[.022,.024,.54],INK);
+   lights.push({p:[side*.71,1.746,at(-.002)],s:[.18,.083,.028],r:[dir*.12,0,0],color:dir === 1 ? '#fff6d7' : '#ff3c37'});
+   lights.push({p:[side*.87,1.746,at(-.011)],s:[.07,.071,.011],color:dir===1?'#d2ecff':'#ff2c19'});
    box([side*.461,2.181,at(.157)],[.562,.027,.022],RUBBER);
    box([side*.315,2.086,at(.128)],[.029,.39,.021],RUBBER,[dir*.291,0,-side*1.035]);
   }
@@ -354,25 +348,41 @@ export function makeTrain(eastbound=false) {
 
 // Analytic sky/ground reflection across the curved stainless body. No cube
 // capture or render target. The grazing highlight follows the actual camera.
-function polish(shader:THREE.WebGLProgramParametersWithUniforms, sky:THREE.IUniform, travel:THREE.IUniform) {
+function polish(shader:THREE.WebGLProgramParametersWithUniforms, sky:THREE.IUniform, travel:THREE.IUniform, city:THREE.Texture) {
+ shader.uniforms.city={value:city};
  shader.uniforms.horizon=sky;
  shader.uniforms.travel=travel;
  shader.vertexShader='varying vec3 localBody;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nlocalBody=position;');
- shader.fragmentShader='uniform sampler2D horizon; uniform float travel; varying vec3 localBody;\n'+shader.fragmentShader;
+ shader.fragmentShader='uniform sampler2D city; uniform sampler2D horizon; uniform float travel; varying vec3 localBody;\n'+shader.fragmentShader;
  shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>', `
   vec3 reflected=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
   float skyBand=smoothstep(-.12,.18,reflected.y);
   float rim=pow(1.-max(0.,dot(normalize(vViewPosition),normal)),3.);
+  // Sample the street atlas at a coarse mip level as a proxy for the
+  // reflected city. Ripples in the pressed panels break up straight bands.
+  float y=localBody.y;
+  float along=localBody.z+localBody.x;
+  float ripple=.0015*sin(along*5.1)+.0007*sin(along*17.2+y);
+  vec2 cityUV=vec2(fract(.037*(travel-along)+reflected.x*.14),
+    .5+.36*reflected.y+(y-1.8)*.15+ripple);
+  vec3 buildings=textureLod(city,cityUV,4.35).rgb;
+  float outside=step(0.,travel);
+  float panel=sin(y*75.+ripple)*.014+sin(y*164.)*.009;
+  float occlusion=smoothstep(.65,1.42,y)*.39+.61;
+  outgoingLight*=occlusion*(.89+panel+.11*smoothstep(-.1,.3,reflected.y));
+  outgoingLight+=buildings*(.026+.064*rim)*outside*occlusion;
   vec3 tint=mix(vec3(.05,.07,.09),vec3(.55,.66,.78),skyBand);
   float streak=exp(-abs(reflected.y-.15)*14.);
-  outgoingLight+=tint*(.07+.24*rim+.19*streak)*(.2+min(1.,outgoingLight.g*3.));
+  outgoingLight+=tint*(.027+.18*rim+.15*streak)*(.2+min(1.,outgoingLight.g*3.));
   if(localBody.y>2.02 && localBody.y<3.11 && (localBody.z<.77 || localBody.z>123.23)) {
    // The raked windscreen picks up the same sky as the horizon. Glass
    // darkens underground, keeping the LED destination and wipers distinct.
    vec2 reflectionUV=vec2(.5+reflected.x*.32+sin(travel*.016)*.06,
                            .11+(localBody.y-2.)*.39);
    vec3 skyColor=texture2D(horizon,reflectionUV).rgb;
-   outgoingLight=outgoingLight*.54+skyColor*vec3(.13,.17,.25)*step(0.,travel);
+   float surround=1.-smoothstep(.92,1.17,abs(localBody.x));
+   vec3 reflection=mix(buildings*vec3(.04,.065,.097),skyColor*vec3(.076,.128,.193),smoothstep(2.24,2.66,y));
+   outgoingLight=(outgoingLight*vec3(.18,.3,.49)+reflection*outside)*(.52+.48*surround);
   }
   #include <opaque_fragment>`);
 }
@@ -385,6 +395,9 @@ function lampTexture(){
 }
 export const PlayerTrain = memo(function PlayerTrain({simulation,weather,eastbound=false,chase=false}: {chase?:boolean;weather:Weather;simulation: MutableRefObject<Simulation>;eastbound?:boolean}) {
  const horizon=useLoader(THREE.TextureLoader,`/${weather}.webp`);
+ const city=useLoader(THREE.TextureLoader,'/textures/facades.webp');
+ const windows=useLoader(THREE.TextureLoader,'/textures/windows.webp');
+ city.colorSpace=THREE.SRGBColorSpace;
  const sky=useRef(new THREE.Uniform(horizon));
  const reflectionTravel=useRef(new THREE.Uniform(0));
  sky.current.value=horizon;
@@ -395,7 +408,7 @@ export const PlayerTrain = memo(function PlayerTrain({simulation,weather,eastbou
   details:train.details.filter(b=>b.p[2]-b.s[2]/2<15),
   drums:train.drums.filter(b=>b.p[2]<15),
  }:train,[train,chase]);
- const atlas = useMemo(()=>makeAtlas(eastbound), [eastbound]);
+ const atlas = useMemo(()=>makeAtlas(eastbound,windows.image as HTMLImageElement), [eastbound,windows]);
  const wheels = useRef<THREE.InstancedMesh>(null);
  const forward = useRef<THREE.Group>(null), aft = useRef<THREE.Group>(null), indicators = useRef<THREE.Group>(null);
  useLayoutEffect(() => {
@@ -422,8 +435,8 @@ export const PlayerTrain = memo(function PlayerTrain({simulation,weather,eastbou
   indicators.current!.visible = doors && (!closing || Math.floor(closing * 5) % 2 === 0);
  });
  return <group name="purple-line-six-car">
-  <mesh castShadow receiveShadow geometry={train.skin}><meshStandardMaterial onBeforeCompile={shader=>polish(shader,sky.current,reflectionTravel.current)} vertexColors roughness={.29} metalness={.28}/></mesh>
-  {SIDES.map(side=><sprite key={side} position={[side*.774,1.746,-.027]} scale={[1.04,.91,1]}>
+  <mesh castShadow receiveShadow geometry={train.skin}><meshStandardMaterial onBeforeCompile={shader=>polish(shader,sky.current,reflectionTravel.current,city)} vertexColors roughness={.36} metalness={.42}/></mesh>
+  {SIDES.map(side=><sprite key={side} position={[side*.71,1.746,-.034]} scale={[.78,.72,1]}>
    <spriteMaterial map={halo} transparent blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false}/>
   </sprite>)}
   <Blocks items={visibleTrain.details}/>

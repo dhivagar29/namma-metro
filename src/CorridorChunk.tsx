@@ -1,44 +1,61 @@
 import { createContext, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
 import * as THREE from 'three';
+import { useLoader } from '@react-three/fiber';
 import type { Block } from './geometry';
 import type { CorridorSlice } from './corridor';
 import { makeSurface, makeTunnel, type Plate } from './landmarks';
-import { leafMap, sprays, streetAtlas } from './streetscape';
+import { treeGeometry, streetAtlas } from './streetscape';
 import { BOX_SLOTS, ENV_FINISHES } from './environment';
 import { createMineralTexture, mineralMaterial } from './environment-materials';
 
 // Full-depth shop buildings use storeys from the atlas. The thin glazing
 // ribbons of unique landmarks keep their own mullions and recessed rooms.
-function cityGlass(street:THREE.Texture) {
+function cityGlass(street:THREE.Texture, walls:THREE.Texture) {
  const glass = new THREE.MeshStandardMaterial(ENV_FINISHES.glass);
  glass.onBeforeCompile = shader => {
   shader.uniforms.storeys={value:street};
-  const varying = '\nvarying vec3 facade;\n';
+  shader.uniforms.walls={value:walls};
+  const varying = '\nvarying vec3 facade; varying float repeats;\n';
   shader.vertexShader = varying + shader.vertexShader.replace('#include <begin_vertex>', `
    #include <begin_vertex>
    vec3 p = (instanceMatrix * vec4(position, 1.)).xyz;
    float height=length(instanceMatrix[1].xyz);
    float depth=length(instanceMatrix[2].xyz);
    facade = vec3(p.x+p.z, p.y, -1.);
-   if(height>=7. && depth>8. && length(instanceMatrix[0].xyz)>8.) {
-    float style=mod(floor(abs(instanceMatrix[3].x)*17.)+step(.5,abs(normal.x))*3.,8.);
+   repeats=1.;
+   if(abs(normal.y)>.5)facade.z=-2.;
+   else if(height>=7. && depth>8. && length(instanceMatrix[0].xyz)>8.) {
+    float style=mod(floor(abs(instanceMatrix[3].x)*17.),8.);
+    if(abs(depth-30.)<.01)style=5.;
+    repeats=max(1.,floor((abs(normal.x)>.5?depth:length(instanceMatrix[0].xyz))/13.+.42));
     facade=vec3(uv.x,uv.y*floor(height/3.35+.5),style);
    }`);
-  shader.fragmentShader = 'uniform sampler2D storeys;'+varying + shader.fragmentShader.replace('#include <emissivemap_fragment>', `
+  shader.fragmentShader = 'uniform sampler2D storeys; uniform sampler2D walls;'+varying + shader.fragmentShader.replace('#include <emissivemap_fragment>', `
    #include <emissivemap_fragment>
    if(facade.z>=0.) {
     float shop=1.-step(1.,facade.y);
     // Perspective interpolation can perturb an integer ID by one ulp.
     float style=floor(facade.z+.5);
-    vec2 tile=vec2(mod(style,2.),floor(style/2.)*2.+shop);
-    vec2 st=vec2(facade.x,1.-fract(facade.y));
-    vec2 atlas=(tile+mix(vec2(.006,.025),vec2(.994,.975),st))*vec2(.5,.125);
-    atlas.y=1.-atlas.y;
-    vec2 full=facade.xy*vec2(.5,.125);
-    vec3 texel=textureGrad(storeys,atlas,dFdx(full),dFdy(full)).rgb;
-    diffuseColor.rgb=texel*(.75+.48*diffuseColor.rgb);
-    totalEmissiveRadiance+=texel*(.05+.59*smoothstep(.65,.95,texel.r)*step(texel.b,.36)+.19*shop);
-   } else {
+    vec2 shopUv=vec2(mod(style,2.)+mix(.008,.992,facade.x),
+                    floor(style/2.)*2.+2.-mix(.04,.96,facade.y))*vec2(.5,.125);
+    shopUv.y=1.-shopUv.y;
+    vec2 uvFloor=vec2(facade.x*repeats,(facade.y-1.)*.25);
+    vec2 building=(vec2(mod(style,2.),1.-mod(floor(style*.5),2.))+
+      mix(vec2(.009),vec2(.991),fract(uvFloor)))*.5;
+    vec3 texel=textureGrad(walls,building,dFdx(uvFloor)*.5,dFdy(uvFloor)*.5).rgb;
+    vec3 frontage=texture2D(storeys,shopUv).rgb;
+    texel=mix(texel,frontage,shop);
+    // Shadow under the slab and a subtle darkening down to pavement level.
+    float shade=(.62+.38*smoothstep(0.,2.5,facade.y))*(1.-.22*smoothstep(.88,1.,fract(facade.y)));
+    diffuseColor.rgb=texel*(.86+.53*diffuseColor.rgb)*shade;
+    totalEmissiveRadiance+=texel*(.09+.22*shop);
+    // Occasional warm rooms behind dark glazing, occluded by the original mullions.
+    vec2 cell=facade.xy*vec2(5.*repeats,1.);
+    vec2 edge=abs(fract(cell)-.5);
+    float room=fract(sin(dot(floor(cell)+style,vec2(11.73,71.31)))*43758.54);
+    float lit=step(.78,room)*step(edge.x,.39)*step(edge.y,.33)*(1.-shop);
+    totalEmissiveRadiance+=lit*vec3(.49,.26,.092)*smoothstep(.014,.066,texel.b)*(1.-smoothstep(.09,.18,texel.r));
+   } else if(facade.z> -1.5) {
     vec2 pane=facade.xy/vec2(1.7,3.2);
     vec2 f=fract(pane);
     float room=fract(sin(dot(floor(pane),vec2(12.98,78.23)))*43758.54);
@@ -51,30 +68,43 @@ function cityGlass(street:THREE.Texture) {
  return glass;
 }
 
-export function createCorridorAssets() {
+export function createCorridorAssets(tree?:THREE.Texture,fronts?:THREE.Texture) {
  const mineral = createMineralTexture();
- const leaves=leafMap();
+ const leaves=tree?.clone()??new THREE.Texture(),walls=fronts?.clone()??new THREE.Texture();
+ walls.anisotropy=4;
+ leaves.colorSpace=walls.colorSpace=THREE.SRGBColorSpace;
+ const foliage=new THREE.MeshStandardMaterial({...ENV_FINISHES.foliage,map:leaves,
+  alphaTest:.42,side:THREE.DoubleSide,emissiveMap:leaves,emissive:0x929989});
+ foliage.onBeforeCompile=shader=>{
+  shader.fragmentShader=shader.fragmentShader.replace('#include <alphatest_fragment>',`
+   // Reject slivers of the second card before its outline turns into a line.
+   float angle=abs(dot(normalize(vViewPosition),normalize(vNormal)));
+   diffuseColor.a*=smoothstep(.11,.38,angle);
+   #include <alphatest_fragment>`);
+ };
  const street=typeof document==='undefined'?new THREE.Texture():streetAtlas();
  return {
-  mineral, leaves, street,
-  box: new THREE.BoxGeometry(), canopy: sprays(), round: new THREE.SphereGeometry(1, 16, 10),
+  mineral, leaves, walls, street,
+  box: new THREE.BoxGeometry(), canopy: treeGeometry(), round: new THREE.SphereGeometry(1, 16, 10),
+  matte: mineralMaterial(ENV_FINISHES.concrete, mineral,true),
   solid: mineralMaterial(ENV_FINISHES.solid, mineral),
   concrete: mineralMaterial(ENV_FINISHES.concrete, mineral),
   steel: new THREE.MeshStandardMaterial(ENV_FINISHES.steel),
-  glass: cityGlass(street),
+  glass: cityGlass(street,walls),
   glow: new THREE.MeshBasicMaterial({ toneMapped: false }),
-  foliage: new THREE.MeshStandardMaterial({...ENV_FINISHES.foliage,map:leaves,alphaTest:.29,side:THREE.DoubleSide,emissive:0x0b1406}),
+  foliage,
  };
 }
 type Assets = ReturnType<typeof createCorridorAssets>;
 const AssetsContext = createContext<Assets | null>(null);
 export function CorridorAssets({ children, eco }: { children: ReactNode; eco:boolean }) {
- const assets = useMemo(createCorridorAssets, []);
- // Six interleaved sprays still span every direction, with much less
- // overdraw under the canopy. Truncate the shared draw, no new buffers.
- useLayoutEffect(()=>{assets.canopy.setDrawRange(0,eco?36:Infinity);},[assets,eco]);
+ const tree=useLoader(THREE.TextureLoader,'/textures/rain-tree.webp');
+ const fronts=useLoader(THREE.TextureLoader,'/textures/facades.webp');
+ const assets = useMemo(()=>createCorridorAssets(tree,fronts), [tree,fronts]);
+ const active=useMemo(()=>eco?{...assets,solid:assets.matte,concrete:assets.matte}:assets,[assets,eco]);
+ useLayoutEffect(()=>{assets.canopy.setDrawRange(0,eco?192:Infinity);},[assets,eco]);
  useEffect(() => () => Object.values(assets).forEach(asset => asset.dispose()), [assets]);
- return <AssetsContext.Provider value={assets}>{children}</AssetsContext.Provider>;
+ return <AssetsContext.Provider value={active}>{children}</AssetsContext.Provider>;
 }
 const Instances = memo(function Instances({ items, geometry, material }: { items: Block[]; geometry: THREE.BufferGeometry; material: THREE.Material }) {
  const ref = useRef<THREE.InstancedMesh>(null);
@@ -90,7 +120,7 @@ const Instances = memo(function Instances({ items, geometry, material }: { items
   // Shared geometries/materials belong to CorridorAssets. Instance buffers
   // belong to this chunk and must be released when it leaves the window.
   return () => { mesh.dispose(); };
- }, [items]);
+ }, [items,geometry,material]);
  return <instancedMesh receiveShadow castShadow={!(material instanceof THREE.MeshBasicMaterial)} ref={ref} args={[geometry, material, items.length]} dispose={null}/>;
 });
 
@@ -134,7 +164,11 @@ export const CorridorChunk = memo(function CorridorChunk({ slice, distant, lean 
   const result=slice.tunnel?makeTunnel(slice):makeSurface(slice);
   // A single moulded slab still carries both rails on small screens.
   // Subpixel clips on every rail seat cost four instances per sleeper.
-  if(lean)result.steel=result.steel.filter(({s})=>s[0]!==.24 || s[2]!==.31);
+  if(lean){
+   result.steel=result.steel.filter(({s})=>s[0]!==.24 || s[2]!==.31);
+   result.solid=result.solid.concat(result.concrete);
+   result.concrete=[];
+  }
   if(distant) {
    // Beyond 160 m, omit subpixel fasteners, sleepers and railings. Keep
    // continuous rail heads, deck, tunnel shells and building silhouettes.

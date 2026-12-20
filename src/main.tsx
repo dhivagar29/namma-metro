@@ -26,6 +26,7 @@ function App() {
   const [muted, setMuted] = useState(false);
   const [music, setMusic] = useState(false);
   const sim = useRef(newRun(duty));
+  const stepTime = useRef(0);
   const input = useRef<Control>('coast');
   const [view, paint] = useState(sim.current);
   const [control, setControl] = useState<Control>('coast');
@@ -118,6 +119,7 @@ function App() {
     // Keep driving, sound cues and the dash responsive between slow GPU
     // frames. Physics still advances only in fixed 20 ms steps.
     let last = performance.now(), accumulator = 0, lastPaint = 0;
+    stepTime.current=last;
     function tick() {
       const now=performance.now();
       accumulator += Math.min((now - last) / 1000, 1);
@@ -132,6 +134,7 @@ function App() {
         }
         accumulator -= .02;
       }
+      stepTime.current=now-accumulator*1000;
       if (now - lastPaint >= 64) {
         paint(sim.current);
         audio.update(sim.current, input.current);
@@ -147,7 +150,7 @@ function App() {
   return <main className={started ? 'game' : `menu ${weather}`}>
     {started ? <>
       <Suspense fallback={null}>
-        <World simulation={sim} control={input} paused={!driving} cameraMode={cameras[camera]} weather={weather} loaded={loaded}/>
+        <World simulation={sim} stepTime={stepTime} control={input} paused={!driving} cameraMode={cameras[camera]} weather={weather} loaded={loaded}/>
       </Suspense>
       {!ready ? <div className="loading">Preparing your train…</div> : <>
         <div className="vignette"/>

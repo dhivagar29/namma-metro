@@ -9,13 +9,14 @@ import { Blocks, type Block } from './geometry';
 
 type Sim = MutableRefObject<Simulation>;
 export const palettes = {
-  Sunset: { fog: '#dda092', sky: '#daeaff', ground: '#978e9f', sun: '#ffc080', intensity: 3.2, fill: 1.48 },
+  Sunset: { fog: '#d4b3a4', sky: '#e1ebf9', ground: '#8a8487', sun: '#ffcf9c', intensity: 2.94, fill: 1.6 },
   Night: { fog: '#3c497e', sky: '#8cbaff', ground: '#ad76cc', sun: '#c6dfff', intensity: 1.6, fill: .85 },
   Monsoon: { fog: '#87a2af', sky: '#d3e4fa', ground: '#647b96', sun: '#fee0b8', intensity: 1.45, fill: 1.65 },
 };
 
 export function Horizon({ weather, simulation }: { weather: Weather; simulation: Sim }) {
   const sky = useLoader(THREE.TextureLoader, `/${weather}.webp`);
+  const haze=useMemo(()=>new THREE.Uniform(new THREE.Color(palettes[weather].fog)),[weather]);
   const plane = useRef<THREE.Mesh>(null);
   const image = useMemo(() => {
     const texture = sky.clone();
@@ -34,7 +35,17 @@ export function Horizon({ weather, simulation }: { weather: Weather; simulation:
   });
   return <mesh ref={plane} position={[0,145,0]} renderOrder={100}>
     <cylinderGeometry args={[540,540,610,64,1,true]}/>
-    <meshBasicMaterial map={image} side={THREE.BackSide} toneMapped={false} fog={false}/>
+    <meshBasicMaterial key={weather} map={image} side={THREE.BackSide} toneMapped={false} fog={false} onBeforeCompile={shader=>{
+      shader.uniforms.haze=haze;
+      shader.vertexShader='varying float elevation;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+       #include <begin_vertex>
+       elevation=(modelMatrix*vec4(position,1.)).y/540.;`);
+      shader.fragmentShader='varying float elevation; uniform vec3 haze;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+       // Let the sky meet the same haze as the far ends of the streamed roads.
+       float grey=dot(outgoingLight,vec3(.2126,.7152,.0722));
+       outgoingLight=mix(haze,mix(outgoingLight,vec3(grey),.23),smoothstep(-.02,.16,elevation));
+       #include <opaque_fragment>`);
+    }}/>
   </mesh>;
 }
 

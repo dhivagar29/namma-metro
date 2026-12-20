@@ -80,49 +80,26 @@ export function streetAtlas() {
  return map;
 }
 
-// A crown is a volume of radiating sprays. Irregular cutout leaf clusters
-// give it a porous silhouette without modelling or sorting individual leaves.
-export function sprays() {
- const rng=random(81), vertices:number[]=[],uv:number[]=[],indices:number[]=[];
- for(let i=0;i<11;i++) {
-  const angle=i*2.4, radius=i%3===0?.25:.66;
-  const x=Math.sin(angle),z=Math.cos(angle), y=rng()*.65-.33;
-  const w=.62+rng()*.23,h=.65+rng()*.27;
+
+// Crossed, bowed sections with a shared foot keep the silhouette anchored
+// as the train passes. Two intersecting sections suffice on small devices.
+export function treeGeometry() {
+ const vertices:number[]=[],uv:number[]=[],indices:number[]=[];
+ for(const [i,angle] of [0,Math.PI/2,Math.PI*.25].entries()){
+  const cos=Math.cos(angle),sin=Math.sin(angle);
   const start=vertices.length/3;
-  for(const [u,v] of [[-1,-1],[1,-1],[1,1],[-1,1]]) {
-   const r=radius-v*.19+u*Math.sin(i*31)*.23;
-   vertices.push(x*r+z*u*w,y+v*h,z*r-x*u*w);
-   uv.push((u+1)/2,(v+1)/2);
+  for(let j=0;j<=4;j++)for(let k=0;k<=4;k++) {
+   const u=k/4,v=j/4, x=(u-.45)*(i===2?.84:1);
+   const bow=(i%2?-1:1)*v*(.05-.52*x*x);
+   vertices.push(x*cos+bow*sin,v*(i===0?1:i===1?.92:.84),x*sin-bow*cos);
+   uv.push(u,v);
+   const a=start+j*5+k;
+   if(k&&j)indices.push(a-6,a-5,a,a-6,a,a-1);
   }
-  indices.push(start,start+1,start+2,start,start+2,start+3);
  }
  const geometry=new THREE.BufferGeometry();
  geometry.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
  geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
  geometry.setIndex(indices);geometry.computeVertexNormals();
  return geometry;
-}
-
-export function leafMap() {
- const size=256, pixels=new Uint8Array(size*size*4),rng=random(912);
- for(let i=0;i<130;i++) {
-  const angle=rng()*2*Math.PI, radius=Math.sqrt(rng())*107;
-  const x=128+radius*Math.cos(angle),y=124+radius*Math.sin(angle);
-  const shade=.19+y/370+rng()*.27;
-  for(let j=0;j<32;j++) {
-   const a=x+(rng()+rng()-1)*29,b=y+(rng()+rng()-1)*32;
-   const tone=Math.min(255,Math.round(246*shade*(.4+rng()*.8)));
-   for(let v=-2;v<=2;v++)for(let u=-4;u<=4;u++){
-    if(u*u+4*v*v>16)continue;
-    const px=Math.round(a+u),py=Math.round(b+v+u*.47);
-    if(px<0||px>=size||py<0||py>=size)continue;
-    const n=4*(px+py*size);
-    pixels[n]=tone;pixels[n+1]=tone;pixels[n+2]=tone*.76;pixels[n+3]=255;
-   }
-  }
- }
- const texture=new THREE.DataTexture(pixels,size,size);
- texture.generateMipmaps=true;texture.minFilter=THREE.LinearMipmapLinearFilter;
- texture.magFilter=THREE.LinearFilter;texture.needsUpdate=true;
- return texture;
 }

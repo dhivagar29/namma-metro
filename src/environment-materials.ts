@@ -30,8 +30,10 @@ export function createMineralTexture() {
 // instead: fine aggregate stays the same size on a sleeper, roof or tunnel wall
 // and cannot swim when the world group moves past the stationary cab camera.
 // One lookup on the dominant face, with ordinary mipmapping; no triplanar cost.
-export function mineralMaterial(finish: THREE.MeshStandardMaterialParameters, texture: THREE.Texture) {
- const material = new THREE.MeshStandardMaterial({ ...finish, map: texture });
+export function mineralMaterial(finish: THREE.MeshStandardMaterialParameters, texture: THREE.Texture, lean=false) {
+ // Very rough non-metal surfaces have almost no specular response. Keep
+ // direct, hemisphere and tunnel lighting while skipping the PBR specular lobe.
+ const material = lean?new THREE.MeshLambertMaterial({map:texture}):new THREE.MeshStandardMaterial({ ...finish, map: texture });
  material.onBeforeCompile = shader => {
   const varyings = '\nvarying vec3 vMineralPosition;\nvarying vec3 vMineralNormal;\n';
   shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>' + varyings)
@@ -64,9 +66,17 @@ export function mineralMaterial(finish: THREE.MeshStandardMaterialParameters, te
      float rail=abs(abs(across-2.1)-.7175);
      if(across<5. && vMineralPosition.y<.09)
       diffuseColor.rgb *= .5+.5*smoothstep(.04,.45,rail);
-     if(across>10. && across<22. && vMineralPosition.y<-.75 && diffuseColor.b>diffuseColor.r) {
+     if(across>10. && across<22. && vMineralPosition.y<-.75 && diffuseColor.r<.085) {
       float tyre=abs(abs(abs(across-16.1)-1.7)-.64);
-      diffuseColor.rgb *= .64+.36*smoothstep(.04,.45,tyre);
+      diffuseColor.rgb *= .62+.38*smoothstep(.04,.45,tyre);
+      float weather=texture2D(map,vMineralPosition.xz*vec2(.15,.035)).r;
+      diffuseColor.rgb *= clamp(1.+(weather-.91)*4.,.45,1.25);
+      float edge=step(21.4,across);
+      diffuseColor.rgb*=1.-.55*edge;
+     }
+     if(across>21. && across<23. && vMineralPosition.y< -2. && diffuseColor.r>.16){
+      float stripe=step(.5,fract(vMineralPosition.z*.5));
+      diffuseColor.rgb*=.38+.62*stripe;
      }
     }`);
  };

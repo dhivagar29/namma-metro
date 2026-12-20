@@ -40,6 +40,8 @@ test('every finish has one reusable lit material, with different mineral / metal
  }
  assert.ok(assets.concrete.roughness > assets.steel.roughness && assets.steel.roughness > assets.glass.roughness);
  assert.ok(assets.steel.metalness > assets.glass.metalness && assets.glass.metalness > assets.solid.metalness);
+ assert.ok(assets.matte instanceof THREE.MeshLambertMaterial);
+ assert.equal(assets.matte.map,assets.concrete.map);
  assert.ok(assets.glow instanceof THREE.MeshBasicMaterial);
  assert.equal(assets.solid.map, assets.concrete.map, 'one shared mineral map');
  assert.equal(Object.values(assets).filter(a => a instanceof THREE.BufferGeometry).length, 3, 'original geometry pool');
@@ -154,8 +156,8 @@ test('bounded facade, roof and tree details provide layered geometry and repeata
  assert.ok(horizon.solid.some(b => b.s[0] > 18), 'podium');
  assert.ok(horizon.solid.some(b => b.p[1] > 25 && b.s[0] < 18), 'setback');
  const foliage = emptyKit(); tree(foliage, 20, -10, 0, 1.2);
- assert.equal(foliage.foliage.length, 3); assert.equal(foliage.solid.length, 2);
- assert.ok(new Set(foliage.foliage.map(b => b.p[1])).size === 3);
+ assert.equal(foliage.foliage.length, 1); assert.equal(foliage.solid.length, 0);
+ assert.equal(foliage.foliage[0].p[1],-10);
  const shades = Array.from({ length: 30 }, (_, i) => weathered('#a19f8c', i, 9));
  assert.ok(new Set(shades).size > 8);
  assert.deepEqual(shades, Array.from({ length: 30 }, (_, i) => weathered('#a19f8c', i, 9)));
@@ -221,26 +223,34 @@ test('four road vehicles have wheel clearance, merged coloured bodywork and boun
  const {vehicles,vehicleGeometry}=load('vehicles');
  assert.deepEqual(vehicles,['saloon','auto','hatch','bus']);
  for(const model of vehicles) {
+  const far=vehicleGeometry(model,true);
+  assert.ok(far.index.count/3<200);
+  far.dispose();
   const g=vehicleGeometry(model);
   g.computeBoundingBox();
   const {min,max}=g.boundingBox;
   assert.ok(Math.abs(min.y)<1e-5 && max.y>1.4 && max.y<3.6,model);
   assert.ok(max.x-min.x<3 && max.z-min.z<12);
   assert.equal(g.attributes.position.count,g.attributes.color.count);
+  assert.equal(g.attributes.position.count,g.attributes.finish.count);
+  assert.deepEqual([...new Set(g.attributes.finish.array)].sort(),[0,1,2,3]);
   assert.ok(g.index.count/3<700);
   g.dispose();
  }
 });
-test('layered canopy has mipmapped cutouts and geometry on both sides of the trunk',()=>{
- const {leafMap,sprays}=load('streetscape');
- const map=leafMap(),g=sprays();
- const alpha=map.image.data.filter((_,i)=>i%4===3);
- assert.ok(alpha.includes(0)&&alpha.includes(255)&&map.generateMipmaps);
+test('crossed foliage shares an anchored base, works in both quality tiers and uses compressed alpha',()=>{
+ const {treeGeometry}=load('streetscape');
+ const g=treeGeometry();
  g.computeBoundingBox();
- assert.ok(g.boundingBox.min.z<-.5&&g.boundingBox.max.z>.5);
+ assert.ok(g.boundingBox.min.z<-.4&&g.boundingBox.max.z>.4);
+ assert.equal(g.boundingBox.min.y,0);
  assert.equal(g.attributes.uv.count,g.attributes.position.count);
- assert.ok(g.index.count/3<=40);
- g.dispose();map.dispose();
+ assert.equal(g.index.count,288);
+ assert.equal(Math.max(...g.index.array.slice(0,192)),49);
+ const data=fs.readFileSync('public/textures/rain-tree.webp');
+ assert.equal(data.subarray(8,12).toString(),'WEBP');
+ assert.ok(data.includes('ALPH') && data.length<800000);
+ g.dispose();
 });
 
 test('both sets have a six-car shell, paired bogies, and only the westbound platform doors slide',()=>{
@@ -290,4 +300,12 @@ test('display budgets cap fill rate and recover quality only after headroom',()=
  assert.equal(adjustQuality(.6,80),.6);
  assert.equal(adjustQuality(.8,33),.8);
  assert.ok(adjustQuality(.8,16)>.8);
+});
+
+test('visual travel smooths physics ticks and never projects further than one step',()=>{
+ const {displayDistance}=load('render-budget');
+ assert.equal(displayDistance(7,0,100),7);
+ assert.equal(displayDistance(7,20,-1),7);
+ assert.equal(displayDistance(7,20,10),7.2);
+ assert.equal(displayDistance(7,20,110),7.4);
 });
