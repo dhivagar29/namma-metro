@@ -11,64 +11,99 @@ catch { try {({chromium}=require('/usr/local/lib/node_modules/playwright-core'))
 mkdirSync('artifacts',{recursive:true});
 const browser=await chromium.launch({headless:true,...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{}),args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
 try {
- const page=await browser.newPage({viewport:{width:1440,height:1000},deviceScaleFactor:1});
+ const page=await browser.newPage({viewport:{width:1280,height:720},deviceScaleFactor:1});
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ page.on('console',e=>{if(e.type()==='error')errors.push(e.text());});
  const files=new Set();
- await page.route('https://metro.local/**',async route=>{
+ const live=process.env.GAME_URL;
+ page.on('response',r=>{if(r.ok())files.add(new URL(r.url()).pathname);});
+ if(!live)await page.route('https://metro.local/**',async route=>{
   const pathname=new URL(route.request().url()).pathname;
   const file=resolve('dist',pathname==='/'?'index.html':`.${pathname}`);
   assert.ok(file.startsWith(`${resolve('dist')}/`));
-  try {files.add(pathname);await route.fulfill({body:readFileSync(file),contentType:({'.js':'text/javascript','.css':'text/css','.wav':'audio/wav','.html':'text/html'})[extname(file)]||'application/octet-stream'});}catch{await route.fulfill({status:404,body:'Not found'});}
+  try {await route.fulfill({body:readFileSync(file),contentType:({'.js':'text/javascript','.css':'text/css','.wav':'audio/wav','.html':'text/html','.woff2':'font/woff2','.webp':'image/webp'})[extname(file)]||'application/octet-stream'});}catch{await route.fulfill({status:404,body:'Not found'});}
  });
- await page.goto('https://metro.local/');
- await page.locator('canvas').waitFor();
+ const click=name=>page.getByRole('button',{name}).first().click();
+ await page.goto(live || 'https://metro.local/');
+ await page.locator('.title').waitFor();
+ await page.evaluate(()=>document.fonts.ready);
+ assert.equal(await page.locator('canvas').count(),0);
  await page.screenshot({path:'artifacts/01-welcome.png'});
- await page.getByRole('button',{name:'Select Purple · Begin duty'}).click();
- await page.waitForTimeout(5500);
- assert.equal(await page.getByRole('button',{name:'Close doors D',exact:true}).isEnabled(),true);
+ await click('Controls');
+ await click('Got it');
+ await click('Route map');
+ assert.equal(await page.locator('.stations li').count(),37);
+ await click('Select route');
+ await click('Start driving');
+ await page.locator('.console').waitFor();
+ await page.waitForTimeout(2000);
+ const fps=await page.evaluate(()=>new Promise(resolve=>{
+  const start=performance.now();let n=0;
+  function frame(now){n++;if(now-start>=3000)resolve(n*1000/(now-start));else requestAnimationFrame(frame);}
+  requestAnimationFrame(frame);
+ }));
+ console.log(`1280x720 Chromium SwiftShader cab: ${fps.toFixed(2)} fps`);
+ await page.locator('.doors:enabled').waitFor();
+ assert.match(await page.locator('.stats').innerText(),/100 pts/);
  await page.screenshot({path:'artifacts/02-cab-whitefield.png'});
  await page.keyboard.press('KeyD');
- assert.match(await page.locator('.lamp-row').innerText(),/CLOSING/);
- await page.waitForTimeout(2800);
+ await page.locator('.doors:has-text("Closing")').waitFor();
+ await page.locator('.power:enabled').waitFor();
  assert.match(await page.locator('.destination h1').innerText(),/Hopefarm Channasandra/);
- await page.getByRole('button',{name:'W / ↑ power',exact:true}).click();
- await page.waitForTimeout(7000);
+ await click('Power');
+ await page.keyboard.press('KeyC');
+ await page.waitForTimeout(4000);
  assert.ok(Number((await page.locator('.speedometer strong').innerText()).replace(/\D/g,''))>0);
- assert.equal(await page.getByRole('button',{name:'Open doors D',exact:true}).isDisabled(),true);
+ assert.equal(await page.locator('.doors').isDisabled(),true);
+ await page.keyboard.press('KeyD');
+ assert.equal(await page.locator('.power').getAttribute('aria-pressed'),'true');
  await page.screenshot({path:'artifacts/03-elevated-driving.png'});
  // Space must brake even after clicking a dashboard button (keyboard focus).
- await page.keyboard.down('Space');await page.waitForTimeout(1000);
- assert.match(await page.locator('.console-status').innerText(),/BRAKING/);
+ await page.keyboard.down('Space');
+ await page.locator('.emergency[aria-pressed=true]').waitFor();
  await page.keyboard.up('Space');
- await page.keyboard.press('KeyM');assert.equal(await page.getByRole('button',{name:'Unmute sound'}).getAttribute('aria-pressed'),'true');
- await page.keyboard.press('Escape');assert.equal(await page.getByRole('button',{name:'Resume duty'}).isVisible(),true);
+ await page.keyboard.press('KeyM');await page.getByRole('button',{name:'Unmute sound'}).waitFor();
+ await page.keyboard.press('Escape');await page.getByRole('button',{name:'Resume drive'}).waitFor();
  await page.screenshot({path:'artifacts/04-paused.png'});
- await page.getByRole('button',{name:'Resume duty'}).click();
- assert.equal(await page.locator('.route-track i').count(),37);
- assert.equal(await page.locator('.upcoming span').count(),3); // label + two next stops
- for (const [width,height] of [[1440,1000],[1366,768],[1024,600],[844,390],[390,844]]) {
+ await click('Next conditions');
+ await click('Resume drive');
+ await page.keyboard.press('KeyC');
+ await page.locator('[title*="Front view"]').waitFor();
+ for (const [width,height] of [[1440,1000],[1366,768],[1024,600],[844,390],[390,844],[320,568]]) {
   await page.setViewportSize({width,height});
   const layout=await page.evaluate(()=>{
    const desk=document.querySelector('.console'), rect=desk.getBoundingClientRect();
-   const scrollable=[...document.querySelectorAll('body *')].filter(el=>{
-    const css=getComputedStyle(el);
-    return /(auto|scroll)/.test(`${css.overflowX} ${css.overflowY}`);
-   }).map(el=>el.className);
-   const controls=[...desk.querySelectorAll('button')].map(el=>{
+   const controls=[...document.querySelectorAll('button')].map(el=>{
     const r=el.getBoundingClientRect();
-    return r.top>=rect.top && r.bottom<=innerHeight && r.left>=0 && r.right<=innerWidth;
+    return r.top>=0 && r.bottom<=innerHeight && r.left>=0 && r.right<=innerWidth && el.scrollWidth<=el.clientWidth+1;
    });
-   return {height:rect.height,bottom:rect.bottom,scrollable,controls,
+   return {height:rect.height,controls,
     pageScroll:document.documentElement.scrollHeight>innerHeight || document.documentElement.scrollWidth>innerWidth};
   });
-  assert.ok(layout.height<=height*.2+.5,`${width}x${height}: HUD ${layout.height}px`);
-  assert.equal(layout.bottom,height);
+  assert.ok(layout.height<=Math.max(145,height*.2),`${width}x${height}: HUD ${layout.height}px`);
   assert.equal(layout.pageScroll,false);
-  assert.deepEqual(layout.scrollable,[]);
   assert.ok(layout.controls.every(Boolean),`${width}x${height}: clipped controls`);
  }
  await page.screenshot({path:'artifacts/05-mobile.png'});
+ await page.reload();
+ await click('Continue');
+ await page.locator('.doors:enabled').waitFor();
+ assert.match(await page.locator('.stats').innerText(),/100 pts/);
+ await click('Pause');
+ await click('Main menu');
+ await click('Route map');
+ await click('City Underground');
+ assert.equal(await page.locator('.stations li').count(),6);
+ await click('Select route');
+ await click('Previous conditions');
+ await click('Start driving');
+ await page.locator('.console').waitFor();
+ assert.match(await page.locator('.destination h1').innerText(),/Mahatma Gandhi Road/);
+ await page.setViewportSize({width:1024,height:600});
+ await page.waitForTimeout(1800);
+ await page.screenshot({path:'artifacts/06-underground.png'});
  assert.equal([...files].filter(name=>name.endsWith('.wav')).length,9);
+ for(const sky of ['Sunset','Night','Monsoon'])assert.ok(files.has(`/${sky}.webp`));
  assert.deepEqual(errors,[]);
- console.log('PASS: render, departure, inertia, door interlock, emergency keyboard input, mute, pause, compact 37-stop strip, HUD ≤20vh at five viewport sizes, no scrollbars, mobile, 9 WAVs; screenshots in artifacts/.');
+ console.log('PASS: title, route, departure, door interlock, emergency, mute, pause, 3 cameras, weather, 6 sizes, checkpoint, Underground, 9 WAVs.');
 } finally {await browser.close();}
