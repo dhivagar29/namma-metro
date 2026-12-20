@@ -1,8 +1,12 @@
-# Namma Metro — Driver Simulator V2
+# Namma Metro — Drive Bengaluru
 
 Live: https://namma-metro-1a93.vercel.app
 
 A Bengaluru metro cab driving sim, built with **Vite + TypeScript + React Three Fiber**. Drive **all 37 consecutive Purple Line stations**, Whitefield (Kadugodi) → Challaghatta. The exact existing English station strings and order are locked in tests; no stations were renamed or skipped.
+
+Choose **Start driving** for the full line or open **Route map** to try Whitefield Sprint (3 stops), City Underground (6) or Western Run (4). Switch between sunset, night and monsoon from the title or pause menu. The full line autosaves locally after boarding at each stop; short runs leave that checkpoint alone. Continue on the same browser and domain.
+
+Each stop earns 100 points. Coast at least 120 m per hop for 50 more. Clean stops earn a streak bonus of 100–500 points. The countdown anticipates a 300 ms reaction to “Brake now”; sustained service braking around the cue can achieve a clean stop without ATP.
 
 ## Run
 
@@ -25,24 +29,26 @@ npm run preview
 | Space (hold) | Emergency brake |
 | D | Open doors when stopped and within ±8 m; close after boarding |
 | M | Mute/unmute effects, ambience, and PA |
+| R | Toggle Metro FM, an original synth loop generated locally and ducked under the PA |
+| C | Switch between cab, six-car chase camera and unobstructed front view |
 | Esc | Pause/resume |
 | Drag windscreen | Limited seated head movement |
 | Double-click windscreen | Centre view down the rails |
 | Dashboard buttons | Latched Power / Coast / Brake; emergency button toggles |
 | All 37 stops | Inspect the complete route without changing position |
 
-1. **Select Purple · Begin duty.** Start at Whitefield with the doors open.
+1. **Start driving.** Start at Whitefield with the doors open.
 2. Wait **5 seconds** for passenger exchange. Boarding ticks and the progress bar track the dwell.
 3. Press **D**. A **2.5-second closing warning** and motor sound play. Traction stays inhibited until the doors lock and the departure tone sounds.
 4. Hold **W** to accelerate. Release to coast. Brake using **S**, the distance display, and the brake guide. The speed limit is **80 km/h**.
 5. Stop within **±8 m** of the yellow S marker. Only a fully stationary, aligned train can open its doors.
 6. Board once at every station. Boarding at Challaghatta completes the duty and displays stops, passengers, and time.
 
-Manual traction and service braking ramp smoothly; coasting preserves momentum. Stylized ATP follows a conservative braking envelope and aims about 3 m before the marker. It protects mandatory stops through continuous deceleration, with no arrival teleport, position snapping, station selection, or auto-departure. Repeated door presses cannot skip stops, bypass closing, or farm passengers. Losing focus or switching tabs pauses the duty, clears traction, and silences audio.
+Manual traction and service braking ramp smoothly; coasting preserves momentum. Stylized ATP aims about 1 m before the marker. It protects mandatory stops through continuous deceleration, with no arrival teleport, position snapping or auto-departure. Repeated door presses cannot skip stops, bypass closing, or farm passengers. Losing focus or switching tabs pauses the duty, clears traction, and silences audio.
 
 ## Cab and Bengaluru world
 
-- Next-station, traction/distance, westbound route, and PA HUD cards live in the cab dashboard, keeping the forward windscreen clear.
+- Bilingual station and approach indicators, a dashboard with keyboard and touch controls, and a route map available throughout the drive.
 - Seated, forward-facing windscreen view; deep rubberized worktop with rounded wrist edge, inclined service panels, recessed speed/effort gauges, grouped pushbuttons and toggles, notched master-controller lever, Purple header trim, demister grille, and a parked sill wiper. Door-circuit, ATP/emergency, and traction lamps follow the existing simulation; the physical gauges show speed and acceleration. Mesh controls are visual counterparts to the keyboard/HTML controls.
 - Legible speed dial, English/Kannada destination, door-lock lamps, ATP/trip status, duty clock, passengers, and boarding/stop-marker guidance.
 - Twin standard-gauge tracks, dense concrete sleepers, metallic rail heads, overhead contact wires and masts, and concrete viaduct beams and piers above the streets.
@@ -58,7 +64,7 @@ Slower traction build, a distinct service-brake bite and gentle final release gi
 
 The opposing set has a continuous approach, headlamp spill and matching whoosh. **24 moving vehicles / 144 instances / two draws** replace parked road traffic, with tunnel exclusion and recycling outside the fog. Dusk progresses gently, portal lighting/fog blend, and landmark plates gain contrast. Crowds stay at **32 people / five batches per station**, with varied silhouettes, staggered boarding after door release and everyone clear before closing; distant updates drop to 10 Hz.
 
-Motor load, brake effort, rail bed and joint ticks follow the simulation. The **nine-WAV pack is unchanged**; procedural rail/pass buffers add under **128 KiB** in memory after duty starts. Mute/pause cancel one-shots and speech; restart clears old levels. Reused lighting adds no lights. No asset downloads, shadows, postprocessing, paid APIs or cloud work. Console ≤20dvh, DPR ≤1.5, route metres, Kanaka, hop-0 Swiggy and LED rules remain locked. A scoreboard and denser crowds are deferred for budget. Tests/build pass; browser launch remains blocked here, so measured 60fps and listening still need operator verification.
+Motor load, brake effort, rail bed and joint ticks follow the simulation. The **nine-WAV pack is unchanged**; procedural rail/pass buffers add under **128 KiB** in memory after duty starts. Mute/pause cancel one-shots and speech; restart clears old levels.
 
 ## Soundscape
 
@@ -80,7 +86,7 @@ PA says **“Next station: <exact English name>”**, then Kannada with an insta
 
 A master Web Audio bus handles all loops and effects; PA ducks the other sounds. M cancels pending/current speech and one-shots and mutes the bus; unmute does not replay muted events. Pause cancels one-shots and PA, and silences loops; resume reschedules interrupted PA. Restart clears the old station announcement and reuses the existing loop sources. Asset failures fall back to synthesized tones and traction without stopping the sim.
 
-Kannada uses system fonts plus an optional, non-blocking **Noto Sans Kannada** stylesheet from Google Fonts. Canvas signs repaint when the font loads. No game geometry or sound depends on that network request; without a Kannada system font or the optional download, glyph quality is browser-dependent.
+Anton, Inter and Noto Sans Kannada are bundled via Fontsource. Canvas signs repaint when the local font loads.
 
 ## Shipped Purple Line
 
@@ -136,7 +142,7 @@ The running tracks now stream with the corridor: rust-dark webs, bright steel he
 
 Landmarks gain podiums, setbacks, roof parapets, AC plant, water tanks, balcony depth, industrial vents and weathered bases. Three overlapping foliage masses and forked trunks reuse the original geometry pool. Shared plaster, concrete, steel, teal glass and foliage finishes respond to the existing lights. One deterministic **128×128 grain texture (64 KiB before mipmaps)** adds mineral wear without downloads; its projection stays fixed to the instances and it is disposed with the shared assets.
 
-For the frame budget, horizon buildings are spaced **80 m** apart with simplified facade bands; detailed facades cap at nine rows and six column intervals. Individual ballast stones, distant window grids, shadow maps and reflection passes are omitted. The palette stays dusty and muted under the existing dusk lighting. These are stylized Bengaluru cues, not photogrammetry. The pass preserves the routes, console CSS, Kanaka, sold Swiggy image, LED rules, cab, physics, audio and liveliness; baseline hashes are checked in `tests/env-fidelity.test.cjs`.
+Shaded window grids, street frontage, lit platforms and local murals layer over the existing route. Weather controls the sky texture, fog, lamps, directional lighting and rain. The title art, three skies and four-panel mural atlas are original GPT Image 2.6 illustrations generated via Sume and bundled in `public/` as WebP. No game client calls an image service.
 
 ## Performance
 
@@ -144,19 +150,15 @@ For the frame budget, horizon buildings are spaced **80 m** apart with simplifie
 
 A deterministic check of **every 160 m streaming cell** peaks at **14,209 instances / 54 scenery batches**, including the main track, with at most **2,408 instances in one slice**. This remains inside the original 15,000-instance / 54-batch test limits. Cab, stations, traffic, LED boards and passing train are excluded. These are geometry budgets, not measured GPU timings. The world moves relative to a local cab camera; DPR remains capped at **1.5**, with no shadow maps or postprocessing passes.
 
-The target is desktop ~60 fps. **Frame rate has not been measured in this sandbox.** Vite emits its expected non-fatal warning for the Three.js renderer chunk (~1.06 MB uncompressed / ~292 KB gzip).
+The title loads without Three.js. On slow frames the renderer lowers resolution and uses a shorter, less detailed distant corridor. Vite warns about the lazy Three.js chunk. The browser test samples the cab with SwiftShader (CPU rendering); use a hardware-accelerated browser for play.
 
 ## Verification
 
-`npm test` passes **55 individual tests across seven files** (the sandbox runner summarizes files; running each file directly reports the individual cases). The route and audio tests cover the exact 37-station contract, terrain, complete continuous duty, speed cap, inertia, stop tolerance, closing/boarding/traction interlocks, ATP capture across multiple speeds and time steps, all 36 pre-arrival announcements/departures, WAV integrity, mute/pause/resume/restart, and unavailable audio assets. Audio lifecycle tests use Web Audio/Speech mocks; they verify control flow, not audible quality.
+`npm test` covers the full route and each short duty, manual stopping precision, coasting and streak points, checkpoints, interlocks, ATP, PA, WAV integrity, radio and audio lifecycle. Audio mocks verify control flow, not audible quality.
 
 The 13 corridor tests cover bible alignment, exact boundaries, gap-free bounded streaming, deterministic placement, complete tag coverage, distinct elevated geometry, underground surface exclusion, the KSR exit, full platform chambers, radial raycasts against both tunnel linings, train clearance, smooth grade transitions, projected landmark readability through the existing cab windscreen, and the instance/batch budget.
 
-The eight environment tests cover shared material routing/disposal, deterministic grain and shader injection against the installed Three.js source, rail continuity across arbitrary splits, sleepers and foundations in every layout, platform handrail exclusion, detail limits, every streaming-cell budget and baseline file hashes. The environment pass also inspected software geometry previews of office, mall, yard and tunnel approaches. **Browser verification was attempted and blocked by Chromium's `setsockopt: Operation not permitted` error.** Final WebGL lighting, shader compilation, motion aliasing and desktop/mobile fps still need operator verification; software previews do not establish those results.
-
-`npm run build` passes TypeScript and Vite. Polish 6 browser verification was **blocked by the environment**: `agent-browser` is not installed/cached, and the existing Playwright browser script cannot launch Chromium (`setsockopt: Operation not permitted`). No browser screenshots, live interaction, audible playback, or measured fps are claimed as verified. The geometry tests do not validate final browser lighting or antialiasing.
-
-Polish 5 cab checks: `npm test` and `npm run build` pass. A mounted Three.js scene check exercised the controller and door/closing/ATP/traction lamps; raycasts confirmed ten forward crowd heads and both rails at 25 m remain clear of opaque cab geometry. An offline software geometry preview checked the worktop against a bottom 20% HUD mask; it does not verify browser materials or lighting. `style.css`, `main.tsx`, the seated camera, routes, simulation, passengers, and audio are unchanged by this pass. Live browser verification remains blocked as above.
+The environment tests cover shared material routing/disposal, deterministic grain and shader injection, rail continuity, sleepers and foundations, platform handrail exclusion, detail limits, every streaming-cell budget and baseline file hashes.
 
 For operator verification on a machine with Playwright and Chromium:
 
@@ -168,7 +170,7 @@ npm run verify:browser
 # PLAYWRIGHT_MODULE=/absolute/path/to/playwright CHROME_PATH=/path/to/chrome npm run verify:browser
 ```
 
-The browser script intercepts requests to the built files (no HTTP listener), checks startup, boarding, closing, acceleration, moving-door interlock, keyboard emergency brake after clicking Power, mute, pause/resume, full route list, mobile overflow, loaded WAVs, and uncaught errors. It writes screenshots to `artifacts/`. Visually check an underground approach and listen to the audio on your target device as well.
+The browser script intercepts built files locally unless `GAME_URL` is set. It checks departure, emergency braking, three cameras, weather, six viewport sizes, audio controls, saved progress and City Underground. Screenshots go to `artifacts/`.
 
 ## Credits
 
@@ -187,10 +189,8 @@ Station-wall demo uses fictional **KANAKA FILTERS** (geometric mark only) after 
 | [BMRCL Metro Map](https://commons.wikimedia.org/wiki/File:BMRCL_Metro_Map.png) | Sam2905 / [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) | Supplied reference in `refs/images/`; Purple/Green map conventions. Original image retained unmodified; no image pixels in the runtime |
 | [Bengaluru Urban Rail Transit Diagram](https://commons.wikimedia.org/wiki/File:Bengaluru_Urban_Rail_Transit_Diagram.png) | Footy2000 / [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Supplied network reference; original retained unmodified, not bundled in the game |
 | [NammaMetroSchematic](https://commons.wikimedia.org/wiki/File:NammaMetroSchematic.png) | Supplied reference; file license not independently verified here | Retained in `refs/images/`; not used in generated assets or shipped in `dist/` |
-| [Noto Sans Kannada](https://fonts.google.com/noto/specimen/Noto+Sans+Kannada), [license](https://github.com/google/fonts/blob/main/ofl/notosanskannada/OFL.txt) | The Noto Project Authors / SIL Open Font License 1.1 | Optional Google Fonts stylesheet for Kannada UI and canvas labels; system-font fallback |
+| [Noto Sans Kannada](https://fonts.google.com/noto/specimen/Noto+Sans+Kannada), [license](https://github.com/google/fonts/blob/main/ofl/notosanskannada/OFL.txt) | The Noto Project Authors / SIL Open Font License 1.1 | Local Kannada UI and canvas labels |
 | Browser Web Speech API / device voices | Browser/OS-provided service; no voice files redistributed | English + Kannada or Kannada-style PA synthesis |
 | `src/routes.ts`, original project route contract | User-supplied station names | All 37 exact English names, their order, and Kannada labels |
 
 No commercial game rips, private CCTV, login-gated assets, downloaded official PA samples, or full-screen reference-photo backgrounds are used.
-
-Model: **gpt-6-astra**. Updated in place. **No git push, remote changes, or deployment.** The operator handles publishing to the Live URL above.
