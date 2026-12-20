@@ -12,6 +12,7 @@ mkdirSync('artifacts',{recursive:true});
 const browser=await chromium.launch({headless:true,...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{}),args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
 try {
  const page=await browser.newPage({viewport:{width:1280,height:720},deviceScaleFactor:1});
+ page.setDefaultTimeout(90000);
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  page.on('console',e=>{if(e.type()==='error')errors.push(e.text());});
  const files=new Set();
@@ -29,14 +30,22 @@ try {
  await page.evaluate(()=>document.fonts.ready);
  assert.equal(await page.locator('canvas').count(),0);
  await page.screenshot({path:'artifacts/01-welcome.png'});
+ await click('Daily');
+ assert.equal(await page.locator('.stations li').count(),3);
+ assert.equal(await page.locator('.daily').getAttribute('aria-pressed'),'true');
+ await page.keyboard.press('Escape');
  await click('Controls');
  await click('Got it');
  await click('Route map');
  assert.equal(await page.locator('.stations li').count(),37);
+ await page.getByRole('button',{name:/Daily express/}).click();
+ assert.equal(await page.locator('.stations li').count(),3);
+ await page.getByRole('button',{name:/Purple Line/}).click();
  await click('Select route');
  await click('Start driving');
  await page.locator('.console').waitFor();
  await page.waitForTimeout(2000);
+ console.log('Drawing buffer:',await page.locator('canvas').evaluate(c=>[c.width,c.height]));
  const fps=await page.evaluate(()=>new Promise(resolve=>{
   const start=performance.now();let n=0;
   function frame(now){n++;if(now-start>=3000)resolve(n*1000/(now-start));else requestAnimationFrame(frame);}
@@ -54,12 +63,19 @@ try {
  assert.match(await page.locator('.destination h1').innerText(),/Hopefarm Channasandra/);
  await click('Power');
  await page.keyboard.press('KeyC');
- await page.waitForTimeout(4000);
+ // First exterior frame may include a full software shader compile.
+ await page.waitForFunction(()=>Number(document.querySelector('.speedometer strong')?.textContent)>0);
  assert.ok(Number((await page.locator('.speedometer strong').innerText()).replace(/\D/g,''))>0);
  assert.equal(await page.locator('.doors').isDisabled(),true);
  await page.keyboard.press('KeyD');
  assert.equal(await page.locator('.power').getAttribute('aria-pressed'),'true');
  await page.screenshot({path:'artifacts/03-elevated-driving.png'});
+ await page.keyboard.press('Digit4');
+ await page.locator('[title*="Trackside"]').waitFor();
+ await page.screenshot({path:'artifacts/03-trackside.png'});
+ await page.keyboard.press('Digit2');
+ await page.keyboard.press('KeyX');
+ await page.locator('.coast[aria-pressed=true]').waitFor();
  // Space must brake even after clicking a dashboard button (keyboard focus).
  await page.keyboard.down('Space');
  await page.locator('.emergency[aria-pressed=true]').waitFor();
@@ -109,5 +125,5 @@ try {
  assert.equal([...files].filter(name=>name.endsWith('.wav')).length,9);
  for(const sky of ['Sunset','Night','Monsoon'])assert.ok(files.has(`/${sky}.webp`));
  assert.deepEqual(errors,[]);
- console.log('PASS: title, route, departure, door interlock, emergency, mute, pause, 3 cameras, weather, 6 sizes, checkpoint, Underground, 9 WAVs.');
+ console.log('PASS: title, route, departure, door interlock, emergency, mute, pause, 4 cameras, daily map, weather, 6 sizes, checkpoint, Underground, 9 WAVs.');
 } finally {await browser.close();}

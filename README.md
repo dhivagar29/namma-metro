@@ -8,6 +8,14 @@ Choose **Start driving** for the full line or open **Route map** to try Whitefie
 
 Each stop earns 100 points. Coast at least 120 m per hop for 50 more. Clean stops earn a streak bonus of 100–500 points. The countdown anticipates a 300 ms reaction to “Brake now”; sustained service braking around the cue can achieve a clean stop without ATP.
 
+### Daily express
+
+Choose **Route map → Daily express → Select route** to drive three consecutive stations. The route changes at midnight in Bengaluru and cycles through all 35 starting points. Weather is suggested, and you can change it. Finish to build a daily streak. A perfect run earns 700 points including two clean stops and both coasting bonuses. Your best score and fastest tie are saved on this device, separately from the full-line checkpoint.
+
+### Braking
+
+A lower tone sounds about three seconds before braking. The high tone marks the brake cue. The meter then predicts how far short or long a sustained service brake will stop the train. Aim for green. If the prediction is more than 5 m short, release to coast, let the train roll closer and reapply. A rising pair of notes confirms a clean manual stop. The wayside lamp stays red during boarding and turns green once the departure interlock releases.
+
 ## Run
 
 Node.js 22.12+ (or 20.19+).
@@ -30,7 +38,8 @@ npm run preview
 | D | Open doors when stopped and within ±8 m; close after boarding |
 | M | Mute/unmute effects, ambience, and PA |
 | R | Toggle Metro FM, an original synth loop generated locally and ducked under the PA |
-| C | Switch between cab, six-car chase camera and unobstructed front view |
+| C / 1–4 | Cycle cameras or select cab, chase, front view or trackside directly |
+| X | Coast after using latched power or service braking |
 | Esc | Pause/resume |
 | Drag windscreen | Limited seated head movement |
 | Double-click windscreen | Centre view down the rails |
@@ -49,9 +58,9 @@ Manual traction and service braking ramp smoothly; coasting preserves momentum. 
 ## Cab and Bengaluru world
 
 - Bilingual station and approach indicators, a dashboard with keyboard and touch controls, and a route map available throughout the drive.
-- Seated, forward-facing windscreen view; deep rubberized worktop with rounded wrist edge, inclined service panels, recessed speed/effort gauges, grouped pushbuttons and toggles, notched master-controller lever, Purple header trim, demister grille, and a parked sill wiper. Door-circuit, ATP/emergency, and traction lamps follow the existing simulation; the physical gauges show speed and acceleration. Mesh controls are visual counterparts to the keyboard/HTML controls.
+- Seated, forward-facing windscreen view; deep rubberized worktop with rounded wrist edge, inclined service panels, recessed speed/effort gauges, grouped pushbuttons and toggles, notched master-controller lever, Purple header trim, demister grille, and a windscreen wiper that sweeps in monsoon weather. Door-circuit, ATP/emergency, and traction lamps follow the existing simulation; the physical gauges show speed and acceleration. Mesh controls are visual counterparts to the keyboard/HTML controls.
 - Legible speed dial, English/Kannada destination, door-lock lamps, ATP/trip status, duty clock, passengers, and boarding/stop-marker guidance.
-- Twin standard-gauge tracks, dense concrete sleepers, metallic rail heads, overhead contact wires and masts, and concrete viaduct beams and piers above the streets.
+- Twin standard-gauge tracks, dense concrete sleepers, metallic rail heads, covered third rails, and concrete viaduct beams and piers above the streets.
 - Raised platforms with yellow tactile edges, repeating canopy supports, benches, bilingual Purple station boards, waiting passengers, exit signs, and Majestic Green interchange signage.
 - Bible-aligned twin oval tunnel tubes on hops 18–22 (MG Road → Cubbon Park → KSR), with lining joints, cable troughs, cool fluorescent strips, platform chambers and bulkheads. Surface landmarks appear only on orientation boards underground. KSR stays enclosed for the final 48 m of its platform before the Magadi Road portal.
 - Warm dusk, layered rain-tree canopies, ribbon-window IT towers, mall crowns and fins, temple gopurams, church towers, lake edges, markets, residential balconies, campuses and the open Challaghatta fringe. Painted landmark plates identify ITPB, Phoenix Marketcity, VR Bengaluru, MG Road, RVCE and the other bible tags. Depot tracks and sheds lower the horizon on both Baiyappanahalli approaches; a silver/Purple six-car metro passes on the adjacent track.
@@ -62,7 +71,7 @@ Procedural scene geometry and canvas-painted signs are original work. The suppli
 
 Slower traction build, a distinct service-brake bite and gentle final release give the train more weight. Cab sway, panel vibration, P/N/B lamps and brake glow follow speed and applied effort. The existing desk strip explains door/ATP inhibition and shows signed berth distance: **clean manual stop within ±5 m**, aligned within ±8 m, or **ATP-assisted stop**, retained through boarding.
 
-The opposing set has a continuous approach, headlamp spill and matching whoosh. **24 moving vehicles / 144 instances / two draws** replace parked road traffic, with tunnel exclusion and recycling outside the fog. Dusk progresses gently, portal lighting/fog blend, and landmark plates gain contrast. Crowds stay at **32 people / five batches per station**, with varied silhouettes, staggered boarding after door release and everyone clear before closing; distant updates drop to 10 Hz.
+The opposing set has a continuous approach, headlamp spill and matching whoosh. **64 moving vehicles in four instanced batches** include auto-rickshaws, buses, hatchbacks and saloons. Only cars within 240 m of the train and outside the tunnel are drawn. Dusk progresses gently, portal lighting/fog blend, and landmark plates gain contrast. Crowds stay at **32 people / five batches per station**, with varied silhouettes, staggered boarding after door release and everyone clear before closing; distant updates drop to 10 Hz.
 
 Motor load, brake effort, rail bed and joint ticks follow the simulation. The **nine-WAV pack is unchanged**; procedural rail/pass buffers add under **128 KiB** in memory after duty starts. Mute/pause cancel one-shots and speech; restart clears old levels.
 
@@ -140,7 +149,7 @@ All other stations are elevated. Station order follows the supplied brief; the 3
 
 The running tracks now stream with the corridor: rust-dark webs, bright steel heads, 0.8 m concrete sleepers with rail seats, slab plinths, drainage, covered cable trays and capped, striped parapets. Raised handrails stop before every platform. At-grade lines and depot sidings use dusty ballast shoulders; tunnels retain separate bore floors and gain darker lining joints and cable brackets. Rail gauge, running height and cab coordinates are unchanged.
 
-Landmarks gain podiums, setbacks, roof parapets, AC plant, water tanks, balcony depth, industrial vents and weathered bases. Three overlapping foliage masses and forked trunks reuse the original geometry pool. Shared plaster, concrete, steel, teal glass and foliage finishes respond to the existing lights. One deterministic **128×128 grain texture (64 KiB before mipmaps)** adds mineral wear without downloads; its projection stays fixed to the instances and it is disposed with the shared assets.
+Landmarks gain podiums, setbacks, roof parapets, AC plant, water tanks, balcony depth, industrial vents and weathered bases. Forked trunks carry layered, alpha-tested leaf sprays. A shared procedural atlas supplies Kannada shop signs, grilles, shaded rooms, and air conditioners. The opposing service shares the six-car model, with a lighter roof and locked doors. Shared plaster, concrete, steel, teal glass and foliage finishes respond to the existing lights. One deterministic **128×128 grain texture (64 KiB before mipmaps)** adds mineral wear without downloads; its projection stays fixed to the instances and it is disposed with the shared assets.
 
 Shaded window grids, street frontage, lit platforms and local murals layer over the existing route. Weather controls the sky texture, fog, lamps, directional lighting and rain. The title art, three skies and four-panel mural atlas are original GPT Image 2.6 illustrations generated via Sume and bundled in `public/` as WebP. No game client calls an image service.
 
@@ -148,9 +157,9 @@ Shaded window grids, street frontage, lit platforms and local murals layer over 
 
 [`src/CorridorChunk.tsx`](src/CorridorChunk.tsx) streams a 160 m grid, split at exact hop boundaries: one cell behind and five ahead (at least 640 m ahead throughout a cell). At most nine slices mount across hop/portal edges. Stations mount within 850 m. Solid, concrete, steel, glass, foliage, rounded forms and fluorescent fixtures use shared geometries/materials and instanced batches; each slice's signs share one painted texture atlas and draw call. Instance buffers and sign atlases are disposed on stream-out; shared resources live until the world unmounts. No full-route geometry cache accumulates.
 
-A deterministic check of **every 160 m streaming cell** peaks at **14,209 instances / 54 scenery batches**, including the main track, with at most **2,408 instances in one slice**. This remains inside the original 15,000-instance / 54-batch test limits. Cab, stations, traffic, LED boards and passing train are excluded. These are geometry budgets, not measured GPU timings. The world moves relative to a local cab camera; DPR remains capped at **1.5**, with no shadow maps or postprocessing passes.
+A deterministic check of **every 160 m streaming cell** peaks at **14,541 instances / 54 scenery batches**, including the main track, with at most **2,464 instances in one slice**. This remains inside the original 15,000-instance / 54-batch test limits. Cab, stations, traffic, LED boards and passing train are excluded. These are geometry budgets, not measured GPU timings. The world moves relative to a local cab camera; DPR stays capped at **1.5**. A single bounded directional shadow map runs on faster hardware outside night mode. A CSS vignette avoids a full-screen WebGL postprocessing pass.
 
-The title loads without Three.js. On slow frames the renderer lowers resolution and uses a shorter, less detailed distant corridor. Vite warns about the lazy Three.js chunk. The browser test samples the cab with SwiftShader (CPU rendering); use a hardware-accelerated browser for play.
+The title loads without Three.js. On slow frames the renderer lowers resolution, turns off shadows, reduces foliage overdraw and uses a shorter, less detailed distant corridor. A 20 ms driving timer keeps feedback independent of the requested graphics frame rate. Vite warns about the lazy Three.js chunk. The browser test samples the cab with SwiftShader (CPU rendering); use a hardware-accelerated browser for play.
 
 ## Verification
 
@@ -170,7 +179,7 @@ npm run verify:browser
 # PLAYWRIGHT_MODULE=/absolute/path/to/playwright CHROME_PATH=/path/to/chrome npm run verify:browser
 ```
 
-The browser script intercepts built files locally unless `GAME_URL` is set. It checks departure, emergency braking, three cameras, weather, six viewport sizes, audio controls, saved progress and City Underground. Screenshots go to `artifacts/`.
+The browser script intercepts built files locally unless `GAME_URL` is set. It checks departure, emergency braking, four cameras, the daily route selector, weather, six viewport sizes, audio controls, saved progress and City Underground. Screenshots go to `artifacts/`.
 
 ## Credits
 

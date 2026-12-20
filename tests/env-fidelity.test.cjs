@@ -211,7 +211,8 @@ test('preserve the original route, ads, motion and audio across the game rework'
  assert.match(station,/FICTIONAL DEMO · NOT A REAL BRAND/);
  assert.match(station,/MAJESTIC  ↔  GREEN LINE/);
  assert.match(station,/text=\{stations\[index\]\} sub=\{kannada\[index\]\}/);
- assert.match(world, /dpr=\{\[1,1\.5\]\}/);
+ assert.match(world, /software\?\.65:\[1,1\.5\]/);
+ assert.match(world, /dpr=\{dpr\}/);
  assert.match(world, /source=\{soldBoardSource\(board\.hopIndex\)\}/);
  assert.doesNotMatch(world, /<Track\s/, 'no duplicate camera-attached rail strip');
 });
@@ -258,5 +259,21 @@ test('both sets have a six-car shell, paired bogies, and only the westbound plat
    }
   }
   train.skin.dispose(); train.decals.dispose(); train.leaves.forEach(leaf=>leaf.glass.dispose());
+ }
+});
+
+test('covered conductor rails run continuously on the non-platform side',()=>{
+ for(const hop of corridor) {
+  for(const slice of nearbySlices(hop.start+200)){
+   const k=emptyKit();
+   guideway(k,slice);
+   const covers=k.solid.filter(b=>b.color==='#dfc088');
+   assert.equal(covers.length,2);
+   covers.forEach(({p,s},i)=>{
+    assert.ok(Math.abs(Math.abs(p[0]-TRACK_CENTERS[i])-1.32)<.001);
+    assert.ok(p[0]<0 && p[0]>-4.2);
+    assert.equal(s[2],slice.end-slice.start);
+   });
+  }
  }
 });

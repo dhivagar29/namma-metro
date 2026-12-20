@@ -10,7 +10,7 @@ import { Platform } from './Platform';
 import { PassingMetro } from './PassingMetro';
 import { Passengers } from './Passengers';
 import { Blocks, type Block, type V3 } from './geometry';
-import { CHUNK_M, isEnclosed, nearbySlices } from './corridor';
+import { CHUNK_M, groundHeight, isEnclosed, nearbySlices } from './corridor';
 import { CorridorAssets, CorridorChunk } from './CorridorChunk';
 import { Billboard } from './Billboard';
 import { nearbyBillboards, soldBoardSource } from './billboards';
@@ -75,7 +75,7 @@ function Sign({ text, sub, p, width = 8, color = PURPLE, mark }: { text: string;
    diffuseColor*=texture2D(map,signUv);`);
  }}/></mesh>;
 }
-const Station = memo(function Station({ index, simulation }: { index: number; simulation: MutableRefObject<Simulation> }) {
+const Station = memo(function Station({ index, simulation, reverse }: { reverse:boolean; index: number; simulation: MutableRefObject<Simulation> }) {
  const underground = index >= 19 && index <= 23;
  const kit = useMemo(() => {
   const blocks: Block[] = [];
@@ -96,12 +96,28 @@ const Station = memo(function Station({ index, simulation }: { index: number; si
     add([center+side,1.62,z+5.22],[1.7,.55,.08],'#596a73');
    }
   }
-  add([-2.1,6.3,-37],[19.7,.4,.55],'#8a9898');
+  // Seat the double-sided header above its beam so it reads from both
+  // directions. Stay below the low chamber roof in underground stations.
+  const top=underground?5.21:6.04;
+  add([-2.1,top,-37],[19.7,.27,.41],'#758288');
+  for(const x of [-11.4,7.2])add([x,(top+.9)/2,-37],[.29,top-.9,.33],'#76868d');
+  if(!underground) {
+   const ground=groundHeight(stationPosition(index));
+   for(const x of [-9.25,5.05]) {
+    add([x,-.36,38],[3.83,.69,152],'#81878b');
+    for(let z=-34;z<114;z+=24) {
+     add([x,(ground-.54)/2,z],[1.14,-.54-ground,1.82],'#838783');
+     add([x,-.62,z],[5.32,.45,2.25],'#9d9c93');
+    }
+   }
+  }
   add([0,.16,0],[1.7,.04,.38],'#f5d35f');
-  add([1.73,1.3,-4],[.055,2.6,.055],'#c4ceca');
-  add([1.75,2.2,-4],[.7,.85,.13],'#242f34');
+  if(!reverse) {
+   add([1.73,1.3,-4],[.055,2.6,.055],'#c4ceca');
+   add([1.75,2.2,-4],[.7,.85,.13],'#242f34');
+  }
   return blocks;
- }, [underground]);
+ }, [index,underground,reverse]);
  return <group position={[0,0,-stationPosition(index)]}>
   <Blocks items={kit}/>
   <Platform index={index} simulation={simulation}/>
@@ -109,23 +125,23 @@ const Station = memo(function Station({ index, simulation }: { index: number; si
    <Sign text={stations[index]} sub={kannada[index]} p={[5,4.25,z]} width={6.1}/>
    <Sign text={stations[index]} sub={kannada[index]} p={[-9.2,4.25,z]} width={6.1}/>
   </group>)}
-  <Sign text={index===22 ? 'MAJESTIC  ↔  GREEN LINE' : index>=1 ? 'KANAKA FILTERS' : 'NAMMA METRO · ನಮ್ಮ ಮೆಟ್ರೋ'} sub={index===22 ? 'ಹಸಿರು ಮಾರ್ಗ  /  INTERCHANGE' : index>=1 ? 'FICTIONAL DEMO · NOT A REAL BRAND' : 'PURPLE LINE  /  ಚಲ್ಲಘಟ್ಟ →'} p={[-2.1,6.38,-36.6]} width={16} mark={index>=1 && index!==22 ? 'kanaka' : undefined} color={index>=1 && index!==22 ? '#6b3d7a' : PURPLE}/>
-  <Sign text="S" sub="6 CAR" p={[1.75,2.2,-3.92]} width={.69} color="#9e5413"/>
+  <Sign text={index===22 ? 'MAJESTIC  ↔  GREEN LINE' : index>=1 ? 'KANAKA FILTERS' : 'NAMMA METRO · ನಮ್ಮ ಮೆಟ್ರೋ'} sub={index===22 ? 'ಹಸಿರು ಮಾರ್ಗ  /  INTERCHANGE' : index>=1 ? 'FICTIONAL DEMO · NOT A REAL BRAND' : 'PURPLE LINE  /  ಚಲ್ಲಘಟ್ಟ →'} p={[-2.1,underground?6.49:7.88,-37]} width={underground?10.6:16} mark={index>=1 && index!==22 ? 'kanaka' : undefined} color={index>=1 && index!==22 ? '#6b3d7a' : PURPLE}/>
+  {!reverse && <Sign text="S" sub="6 CAR" p={[1.75,2.2,-3.92]} width={.69} color="#9e5413"/>}
   <Sign text="EXIT →" sub="ನಿರ್ಗಮನ" p={[6.1,2.8,-20]} width={1.3} color="#24674c"/>
   <Passengers index={index} simulation={simulation}/>
  </group>;
 });
-function Scenery({ simulation, control, paused, cameraMode, weather, loaded }: Props) {
+function Scenery({ simulation, control, paused, cameraMode, weather, loaded, setDpr }: Props & {setDpr:(n:number)=>void}) {
  const moving=useRef<THREE.Group>(null);
  const [chunk,setChunk]=useState(()=>Math.floor(simulation.current.position/CHUNK_M));
- const {camera,gl,scene,setDpr}=useThree(); const look=useRef({x:0,y:0,dragging:false});
+ const {camera,gl,scene}=useThree(); const look=useRef({x:0,y:0,dragging:false});
  const reverse=cameraMode==='Trackside';
  const palette=palettes[weather];
  const fog=useMemo(()=>new THREE.Color(palette.fog),[palette]);
  const dark=useMemo(()=>new THREE.Color('#151832'),[]);
  const sky=useRef<THREE.HemisphereLight>(null), sunLight=useRef<THREE.DirectionalLight>(null), fluorescent=useRef<THREE.PointLight>(null);
  const [eco,setEco]=useState(software);
- useEffect(()=>{if(software)setDpr(.72);},[setDpr]);
+
  const samples=useRef({time:0,count:0});
  const slices=useMemo(()=>nearbySlices(chunk*CHUNK_M).filter(s=>!eco || s.start<(chunk+3)*CHUNK_M),[chunk,eco]);
  const billboards=useMemo(()=>nearbyBillboards(chunk*CHUNK_M),[chunk]);
@@ -157,7 +173,9 @@ function Scenery({ simulation, control, paused, cameraMode, weather, loaded }: P
   // A cell behind the camera is retained for reuse, but its very wide
   // ground bounding sphere would otherwise defeat frustum culling.
   if(moving.current)for(const cell of moving.current.children){
-   if(cell.name.startsWith('corridor:'))cell.visible=reverse ? cell.position.z+s.position>-40 : cell.position.z+s.position<CHUNK_M+24;
+   if(!cell.name.startsWith('corridor:'))continue;
+   const start=cell.position.z+s.position;
+   cell.visible=reverse ? start > -40 : start<CHUNK_M+24 && start > -(isEnclosed(s.position)?180:eco?280:625);
   }
   const nextChunk=Math.floor(s.position/CHUNK_M);if(nextChunk!==chunk)setChunk(nextChunk);
   const chase=cameraMode==='Chase', cab=cameraMode==='Driver cab';
@@ -181,14 +199,17 @@ function Scenery({ simulation, control, paused, cameraMode, weather, loaded }: P
   const frameDt=Math.min(.15,dt);
   if(scene.fog instanceof THREE.Fog) {
    scene.fog.color.lerp(under?dark:fog,1-Math.exp(-frameDt*3));
-   scene.fog.far=reverse?150:THREE.MathUtils.damp(scene.fog.far,under?155:eco?340:weather==='Monsoon'?370:600,4,frameDt);
+   scene.fog.far=reverse?150:THREE.MathUtils.damp(scene.fog.far,under?155:eco?260:weather==='Monsoon'?370:600,4,frameDt);
    scene.fog.near=under?14:26;
   }
   if(sky.current)sky.current.intensity=THREE.MathUtils.damp(sky.current.intensity,under?.58:palette.fill,4,frameDt);
   if(sunLight.current)sunLight.current.intensity=THREE.MathUtils.damp(sunLight.current.intensity,under?.08:palette.intensity*(1-light.dusk*.42),4,frameDt);
   if(fluorescent.current)fluorescent.current.intensity=THREE.MathUtils.damp(fluorescent.current.intensity,under?32:weather==='Night'?27:9,4,frameDt);
  });
- const nearby=stations.map((_,i)=>i).filter(i=>Math.abs(stationPosition(i)-chunk*CHUNK_M)<(eco?510:850));
+ const nearby=stations.map((_,i)=>i).filter(i=>{
+  const ahead=stationPosition(i)-chunk*CHUNK_M;
+  return ahead>=-300 && ahead<(eco?550:900);
+ });
  return <>
   <color attach="background" args={[palette.fog]}/><fog attach="fog" args={[palette.fog,55,600]}/>
   <Horizon weather={weather} simulation={simulation}/>
@@ -199,24 +220,27 @@ function Scenery({ simulation, control, paused, cameraMode, weather, loaded }: P
    shadow-camera-left={-62} shadow-camera-right={62} shadow-camera-top={52} shadow-camera-bottom={-52}
    shadow-camera-near={1} shadow-camera-far={160} shadow-normalBias={.04} shadow-bias={-.0003} intensity={palette.intensity} color={palette.sun}/>
   <pointLight ref={fluorescent} position={[0,4,-10]} color="#b8dcff" intensity={10} distance={55} decay={1.2}/>
-  <PassingMetro simulation={simulation}/>
+  <PassingMetro eco={eco} weather={weather} simulation={simulation}/>
   <group ref={moving}>
    <Traffic simulation={simulation}/>
-   <CorridorAssets>{slices.map(slice=><CorridorChunk key={slice.key} slice={slice}
+   <CorridorAssets eco={eco}>{slices.map(slice=><CorridorChunk key={slice.key} slice={slice}
     distant={slice.start >= (chunk+2)*CHUNK_M}/>)}</CorridorAssets>
    {billboards.map(board=><Billboard key={board.hopIndex} board={board} paused={paused} source={soldBoardSource(board.hopIndex)}/>)}
    {nearby.map(index=><group key={index}>
-    <Station index={index} simulation={simulation}/>
+    <Station reverse={reverse} index={index} simulation={simulation}/>
     <group position={[0,0,-stationPosition(index)]}><PlatformLights index={index}/></group>
    </group>)}
   </group>
   {cameraMode==='Driver cab' && <Cab rain={weather==='Monsoon'} simulation={simulation} control={control}/>}
-  {(cameraMode==='Chase'||reverse) && <PlayerTrain simulation={simulation}/>}
+  {(cameraMode==='Chase'||reverse) && <PlayerTrain weather={weather} simulation={simulation}/>}
  </>;
 }
 export default memo(function World(props: Props) {
- return <Canvas shadows="percentage" camera={{fov:66,near:.32,far:850,position:[0,2.8,3]}} dpr={[1,1.5]}
+ // Keep the limit on Canvas itself so a pause, resize, or camera switch
+ // cannot undo the renderer’s budget on the next configure call.
+ const [dpr,setDpr]=useState<number|[number,number]>(software?.65:[1,1.5]);
+ return <Canvas shadows="percentage" camera={{fov:66,near:.32,far:850,position:[0,2.8,3]}} dpr={dpr}
   frameloop={props.paused?'demand':'always'} gl={{antialias:!software,powerPreference:'high-performance'}}>
-  <Suspense fallback={null}><Scenery {...props}/></Suspense>
+  <Suspense fallback={null}><Scenery {...props} setDpr={setDpr}/></Suspense>
  </Canvas>;
 });

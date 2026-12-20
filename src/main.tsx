@@ -11,7 +11,7 @@ import '@fontsource-variable/inter';
 import './style.css';
 
 const World = lazy(() => import('./World'));
-type Panel = 'map' | 'help' | 'pause' | 'replace' | null;
+type Panel = 'daily' | 'map' | 'help' | 'pause' | 'replace' | null;
 const keys: Record<string, Control> = { KeyW: 'power', ArrowUp: 'power', KeyS: 'brake', ArrowDown: 'brake', Space: 'emergency' };
 
 function App() {
@@ -115,8 +115,11 @@ function App() {
     drive('coast');
     audio.setActive(driving);
     if (!driving) return;
-    let last = performance.now(), accumulator = 0, lastPaint = 0, frame = 0;
-    function tick(now: number) {
+    // Keep driving, sound cues and the dash responsive between slow GPU
+    // frames. Physics still advances only in fixed 20 ms steps.
+    let last = performance.now(), accumulator = 0, lastPaint = 0;
+    function tick() {
+      const now=performance.now();
       accumulator += Math.min((now - last) / 1000, 1);
       last = now;
       while (accumulator >= .02) {
@@ -134,10 +137,9 @@ function App() {
         audio.update(sim.current, input.current);
         lastPaint = now;
       }
-      frame = requestAnimationFrame(tick);
     }
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
+    const timer=window.setInterval(tick,20);
+    return () => window.clearInterval(timer);
   }, [driving, duty, drive]);
 
   const close = () => show(null);
@@ -159,10 +161,10 @@ function App() {
       </>}
     </> : <>
       <Tools muted={muted} mute={mute}/>
-      <Title duty={duty} start={begin} saved={saved} resume={() => start(saved!)} map={() => show('map')} help={() => show('help')}/>
+      <Title daily={()=>show('daily')} duty={duty} start={begin} saved={saved} resume={() => start(saved!)} map={() => show('map')} help={() => show('help')}/>
       {conditions}
     </>}
-    {panel === 'map' && <RouteMap duty={duty} change={d=>{setDuty(d);if('day' in d)setWeather(d.weather);}} run={started ? view : undefined} close={close}/>}
+    {(panel === 'map'||panel==='daily') && <RouteMap daily={panel==='daily'} duty={duty} change={d=>{setDuty(d);if('day' in d)setWeather(d.weather);}} run={started ? view : undefined} close={close}/>}
     {panel === 'help' && <Help close={() => show(started ? 'pause' : null)}/>}
     {panel === 'replace' && <Dialog title="Start over?" close={close}>
       <p>A new Purple Line drive will replace your saved stop. You can also continue your previous drive.</p>

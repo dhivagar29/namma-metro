@@ -294,3 +294,9 @@ canvas { touch-action: none; }
 @media (max-height: 540px) {
   .brake-guide { top: 88px; padding: 6px 10px; }
 }
+.menu-buttons .pair { gap: .52em; }
+.menu-buttons .pair button { gap: .42em; font-size: .88em; }
+.menu-buttons .pair button:nth-child(2) { color: var(--gold); flex: .76; }
+@media (max-width: 380px), (max-height: 510px) {
+  .menu-buttons .pair svg { display: none; }
+}

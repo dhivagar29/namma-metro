@@ -1,5 +1,7 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, type MutableRefObject } from 'react';
-import { useFrame } from '@react-three/fiber';
+import type { Weather } from './duty';
+import { isEnclosed } from './corridor';
+import { useFrame, useLoader } from '@react-three/fiber';
 import * as THREE from 'three';
 import { Blocks, type Block, type V3 } from './geometry';
 import { BOARDING_START, DOOR_CLOSE_TIME, type Simulation } from './simulation';
@@ -166,8 +168,8 @@ function shell(skin: Surface, z: number, car: number) {
   const dir = front ? 1 : -1, end = front ? z : z + LENGTH;
   // A raked, radiused wrap-around windscreen, not a box stuck on the end.
   const visor = y >= 1.92 && y < 3.17;
-  const color = visor ? y === 2.03 ? '#61889b' : y===2.69?'#29455a':RUBBER : paint;
-  const bottom = y === 2.03 ? '#101c2c' : y===2.69?'#61889b':color;
+  const color = visor ? y === 2.03 ? '#385263' : y===2.69?'#16212e':RUBBER : paint;
+  const bottom = y === 2.03 ? '#101c2c' : y===2.69?'#385263':color;
   const arc = (x: number, h: number, depth: number, angle: number, side: number): V3 =>
    [side * (x - .42 + .42*Math.sin(angle)), h, end + dir*(depth + .54*(1 - Math.cos(angle)))];
   skin.quad(arc(W,Y,F,0,dir),arc(w,y,f,0,dir),arc(w,y,f,0,-dir),arc(W,Y,F,0,-dir),color,bottom);
@@ -352,7 +354,11 @@ export function makeTrain(eastbound=false) {
 
 // Analytic sky/ground reflection across the curved stainless body. No cube
 // capture or render target. The grazing highlight follows the actual camera.
-function polish(shader:THREE.WebGLProgramParametersWithUniforms) {
+function polish(shader:THREE.WebGLProgramParametersWithUniforms, sky:THREE.IUniform, travel:THREE.IUniform) {
+ shader.uniforms.horizon=sky;
+ shader.uniforms.travel=travel;
+ shader.vertexShader='varying vec3 localBody;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nlocalBody=position;');
+ shader.fragmentShader='uniform sampler2D horizon; uniform float travel; varying vec3 localBody;\n'+shader.fragmentShader;
  shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>', `
   vec3 reflected=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
   float skyBand=smoothstep(-.12,.18,reflected.y);
@@ -360,6 +366,14 @@ function polish(shader:THREE.WebGLProgramParametersWithUniforms) {
   vec3 tint=mix(vec3(.05,.07,.09),vec3(.55,.66,.78),skyBand);
   float streak=exp(-abs(reflected.y-.15)*14.);
   outgoingLight+=tint*(.07+.24*rim+.19*streak)*(.2+min(1.,outgoingLight.g*3.));
+  if(localBody.y>2.02 && localBody.y<3.11 && (localBody.z<.77 || localBody.z>123.23)) {
+   // The raked windscreen picks up the same sky as the horizon. Glass
+   // darkens underground, keeping the LED destination and wipers distinct.
+   vec2 reflectionUV=vec2(.5+reflected.x*.32+sin(travel*.016)*.06,
+                           .11+(localBody.y-2.)*.39);
+   vec3 skyColor=texture2D(horizon,reflectionUV).rgb;
+   outgoingLight=outgoingLight*.54+skyColor*vec3(.13,.17,.25)*step(0.,travel);
+  }
   #include <opaque_fragment>`);
 }
 function lampTexture(){
@@ -369,7 +383,11 @@ function lampTexture(){
  c.fillStyle=glow;c.fillRect(0,0,128,128);
  return new THREE.CanvasTexture(canvas);
 }
-export const PlayerTrain = memo(function PlayerTrain({simulation,eastbound=false}: {simulation: MutableRefObject<Simulation>;eastbound?:boolean}) {
+export const PlayerTrain = memo(function PlayerTrain({simulation,weather,eastbound=false}: {weather:Weather;simulation: MutableRefObject<Simulation>;eastbound?:boolean}) {
+ const horizon=useLoader(THREE.TextureLoader,`/${weather}.webp`);
+ const sky=useRef(new THREE.Uniform(horizon));
+ const reflectionTravel=useRef(new THREE.Uniform(0));
+ sky.current.value=horizon;
  const halo=useMemo(lampTexture,[]);
  const train = useMemo(()=>makeTrain(eastbound), [eastbound]);
  const atlas = useMemo(()=>makeAtlas(eastbound), [eastbound]);
@@ -390,6 +408,7 @@ export const PlayerTrain = memo(function PlayerTrain({simulation,eastbound=false
   train.leaves.forEach(leaf => leaf.glass.dispose());
  }, [train,atlas,halo]);
  useFrame(() => {
+  reflectionTravel.current.value=isEnclosed(simulation.current.position)?-1:simulation.current.position;
   if(eastbound)return;
   const {doors,closing,dwell} = simulation.current;
   const t = closing > 0 ? closing / DOOR_CLOSE_TIME : doors ? dwell / BOARDING_START : 0;
@@ -398,7 +417,7 @@ export const PlayerTrain = memo(function PlayerTrain({simulation,eastbound=false
   indicators.current!.visible = doors && (!closing || Math.floor(closing * 5) % 2 === 0);
  });
  return <group name="purple-line-six-car">
-  <mesh castShadow receiveShadow geometry={train.skin}><meshStandardMaterial onBeforeCompile={polish} vertexColors roughness={.29} metalness={.28}/></mesh>
+  <mesh castShadow receiveShadow geometry={train.skin}><meshStandardMaterial onBeforeCompile={shader=>polish(shader,sky.current,reflectionTravel.current)} vertexColors roughness={.29} metalness={.28}/></mesh>
   {SIDES.map(side=><sprite key={side} position={[side*.774,1.746,-.027]} scale={[1.04,.91,1]}>
    <spriteMaterial map={halo} transparent blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false}/>
   </sprite>)}

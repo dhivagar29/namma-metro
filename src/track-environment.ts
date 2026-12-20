@@ -73,7 +73,13 @@ export function guideway(k: SceneryKit, slice: CorridorSlice) {
    for (const side of [-1, 1]) block(k.solid, [x + side * 1.53, -.19, z], [.19, .1, length], '#424b47');
   }
   runningTrack(k, x, 0, start, end, start);
-  block(k.steel, [x, 5.7, z], [.013, .013, length], '#485651');
+  // Purple Line uses 750 V DC third rail. Put the covered conductor
+  // toward the median, opposite the platform and outside the running heads.
+  const conductor=x===0?-1.32:x+1.32;
+  block(k.steel,[conductor,.29,z],[.13,.12,length],'#5b615e');
+  block(k.solid,[conductor,.39,z],[.2,.083,length],'#dfc088');
+  for(let d=Math.ceil(start/6)*6;d<end;d+=6)
+   block(k.concrete,[conductor,.09,start-d],[.215,.3,.17],'#646a6a');
  }
  if (tunnel) return;
  for (const x of [-6.9, 2.8]) {

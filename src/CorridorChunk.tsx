@@ -68,8 +68,11 @@ export function createCorridorAssets() {
 }
 type Assets = ReturnType<typeof createCorridorAssets>;
 const AssetsContext = createContext<Assets | null>(null);
-export function CorridorAssets({ children }: { children: ReactNode }) {
+export function CorridorAssets({ children, eco }: { children: ReactNode; eco:boolean }) {
  const assets = useMemo(createCorridorAssets, []);
+ // Six interleaved sprays still span every direction, with much less
+ // overdraw under the canopy. Truncate the shared draw, no new buffers.
+ useLayoutEffect(()=>{assets.canopy.setDrawRange(0,eco?36:Infinity);},[assets,eco]);
  useEffect(() => () => Object.values(assets).forEach(asset => asset.dispose()), [assets]);
  return <AssetsContext.Provider value={assets}>{children}</AssetsContext.Provider>;
 }

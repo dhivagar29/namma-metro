@@ -3,7 +3,7 @@ import { groundHeight, tunnelSections, tunnelExitM } from './corridor';
 import { stationPosition } from './routes';
 import { block, emptyKit, random, weathered, ENV_BUDGET, type SceneryKit } from './environment';
 import { tree, windows, roofline, horizonBuilding } from './building-details';
-import { parapetSpans, guideway, runningTrack, ballastBed } from './track-environment';
+import { guideway, runningTrack, ballastBed } from './track-environment';
 export { random } from './environment';
 export type { SceneryKit, Plate } from './environment';
 
@@ -246,6 +246,7 @@ export function makeSurface(slice: CorridorSlice): SceneryKit {
    const x=side===1?14:-18;
    block(k.solid,[x,g+.04,z],[yard?7:12,.08,b-a],'#3a4147');
    block(k.solid,[x+side*6.4,g+.16,z],[1.6,.3,b-a],'#9d988b');
+   block(k.solid,[x-side*3.6,g+.105,z],[.12,.035,b-a],'#b4ad98');
    block(k.solid,[x,g+.1,z],[.13,.035,Math.min(7,b-a)],'#c7bf9e');
   }
   if(!yard&&g<-2) {
@@ -259,12 +260,10 @@ export function makeSurface(slice: CorridorSlice): SceneryKit {
  // Stable global slots: assets neither move nor multiply when a chunk streams.
  for(let d=Math.ceil(start/40)*40;d<end;d+=40) {
   const z=start-d,g=groundHeight(d);
-  if(parapetSpans(d,d+.1).length) {
-  block(k.steel,[3.5,2.9,z],[.17,5.8,.2],'#7e8e8a');
-  block(k.steel,[-2.1,5.75,z],[11.4,.16,.17],'#687f83');
-  block(k.concrete,[3.5,.4,z],[.65,.8,.7],'#b3b09b');
-  block(k.steel,[3.15,4.7,z],[.12,2,.14],'#889087',[0,0,-.55]);
-  for(const wire of [0,-4.2]) block(k.solid,[wire,5.55,z],[.17,.35,.17],'#c3bd9f');
+  if(!yard){
+   block(k.steel,[2.34,.39,z],[.46,.93,.68],'#74848d');
+   block(k.concrete,[2.34,.88,z],[.5,.075,.74],'#b5c0c3');
+   block(k.solid,[2.34,.53,z+.35],[.21,.14,.015],'#f3b637');
   }
   for(const side of [-1,1]) {
    const x=side===1?20:-25;

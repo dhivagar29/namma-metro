@@ -85,7 +85,7 @@ export function streetAtlas() {
 export function sprays() {
  const rng=random(81), vertices:number[]=[],uv:number[]=[],indices:number[]=[];
  for(let i=0;i<11;i++) {
-  const angle=i*2.4, radius=i<5?.25:.66;
+  const angle=i*2.4, radius=i%3===0?.25:.66;
   const x=Math.sin(angle),z=Math.cos(angle), y=rng()*.65-.33;
   const w=.62+rng()*.23,h=.65+rng()*.27;
   const start=vertices.length/3;

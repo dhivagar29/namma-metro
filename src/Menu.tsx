@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ArrowRight, Check, ChevronLeft, ChevronRight, CloudRain, Gamepad2, Map, MapPin, Maximize, Minimize, Moon, Play, Sunset, Volume2, VolumeX, X } from 'lucide-react';
+import { ArrowRight, CalendarDays, Check, ChevronLeft, ChevronRight, CloudRain, Gamepad2, Map, MapPin, Maximize, Minimize, Moon, Play, Sunset, Volume2, VolumeX, X } from 'lucide-react';
 import { dailyDuty, dailyGoal, dailyRecord, duties, lengthKm, stopCount, type Duty, type Run, type Weather } from './duty';
 import { kannada, stations, stationPosition, stationType } from './routes';
 
@@ -29,8 +29,8 @@ export function Conditions({ value, change }: { value: Weather; change: (value: 
   </div>;
 }
 
-export function Title({ duty, start, map, help, saved, resume }: {
-  duty: Duty; start: () => void; map: () => void; help: () => void; saved: Run | null; resume: () => void;
+export function Title({ duty, start, map, help, saved, resume, daily }: {
+  duty: Duty; start: () => void; map: () => void; help: () => void; daily: () => void; saved: Run | null; resume: () => void;
 }) {
   return <>
     <section className="title">
@@ -45,7 +45,7 @@ export function Title({ duty, start, map, help, saved, resume }: {
       <div className="line-info"><b>{duty.name}</b><span>{stopCount(duty)} stops</span><span>{lengthKm(duty)} km</span></div>
       <div className="menu-buttons">
         <button className="primary" onClick={start}><Play fill="currentColor"/>Start driving<ArrowRight/></button>
-        <div className="pair"><button onClick={map}><Map/>Route map</button><button onClick={help}><Gamepad2/>Controls</button></div>
+        <div className="pair"><button onClick={map}><Map/>Route map</button><button onClick={daily}><CalendarDays/>Daily</button><button onClick={help}><Gamepad2/>Controls</button></div>
         {saved && <button className="continue" onClick={resume}>Continue · {stations[saved.target]}<ArrowRight/></button>}
       </div>
     </section>
@@ -69,12 +69,12 @@ export function Dialog({ title, close, children }: { title: string; close: () =>
   </dialog>;
 }
 
-export function RouteMap({ duty, change, run, close }: {
-  duty: Duty; change: (d: Duty) => void; run?: Run; close: () => void;
+export function RouteMap({ duty, change, run, close, daily }: {
+  duty: Duty; change: (d: Duty) => void; daily?:boolean; run?: Run; close: () => void;
 }) {
   const [today] = useState(()=>dailyDuty());
   const [record] = useState(dailyRecord);
-  const [selected, select] = useState(duty);
+  const [selected, select] = useState(daily ? today : duty);
   const current = useRef<HTMLLIElement>(null);
   useEffect(() => { current.current?.scrollIntoView({ block: 'center' }); }, [selected]);
   return <Dialog title="Route map" close={close}>
