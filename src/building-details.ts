@@ -1,11 +1,11 @@
 import { block, ENV_BUDGET, random, weathered, type SceneryKit } from './environment';
 
 export function tree(k: SceneryKit, x: number, y: number, z: number, scale: number, color = '#405f48') {
- block(k.solid, [x, y + 2.7 * scale, z], [.5 * scale, 5.4 * scale, .48 * scale], '#6a5c49');
+ block(k.solid, [x, y + 2.7 * scale, z], [.32 * scale, 5.4 * scale, .31 * scale], '#6a5c49');
  block(k.solid, [x + .7 * scale, y + 4.1 * scale, z], [.28 * scale, 3 * scale, .3 * scale], '#776950', [0, 0, -.55]);
- block(k.foliage, [x - .8 * scale, y + 5.7 * scale, z], [3.7 * scale, 2.2 * scale, 3.3 * scale], color);
- block(k.foliage, [x + 2 * scale, y + 5.5 * scale, z + .8 * scale], [2.8 * scale, 1.9 * scale, 2.6 * scale], '#607653');
- block(k.foliage, [x + .4 * scale, y + 7 * scale, z - .5 * scale], [2.7 * scale, 1.5 * scale, 2.6 * scale], '#536e4c');
+ block(k.foliage, [x - .8 * scale, y + 5.7 * scale, z], [3.7 * scale, 2.2 * scale, 3.3 * scale], color, [0,x*.71,.12]);
+ block(k.foliage, [x + 2 * scale, y + 5.5 * scale, z + .8 * scale], [2.8 * scale, 1.9 * scale, 2.6 * scale], '#91aa59', [.18,z*.12,0]);
+ block(k.foliage, [x + .4 * scale, y + 7 * scale, z - .5 * scale], [2.7 * scale, 1.5 * scale, 2.6 * scale], '#a8b959');
 }
 
 export function roofline(k: SceneryKit, x: number, y: number, z: number, w: number, d: number, seed: number, tank = false) {

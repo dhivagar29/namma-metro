@@ -3,40 +3,65 @@ import * as THREE from 'three';
 import type { Block } from './geometry';
 import type { CorridorSlice } from './corridor';
 import { makeSurface, makeTunnel, type Plate } from './landmarks';
+import { leafMap, sprays, streetAtlas } from './streetscape';
 import { BOX_SLOTS, ENV_FINISHES } from './environment';
 import { createMineralTexture, mineralMaterial } from './environment-materials';
 
-// Project panes in local metres so the lit rooms stay put as a chunk moves.
-// Reuse the glass draw: no geometry, lights or textures per window.
-function cityGlass() {
+// Full-depth shop buildings use storeys from the atlas. The thin glazing
+// ribbons of unique landmarks keep their own mullions and recessed rooms.
+function cityGlass(street:THREE.Texture) {
  const glass = new THREE.MeshStandardMaterial(ENV_FINISHES.glass);
  glass.onBeforeCompile = shader => {
-  const varying = '\nvarying vec2 pane;\n';
+  shader.uniforms.storeys={value:street};
+  const varying = '\nvarying vec3 facade;\n';
   shader.vertexShader = varying + shader.vertexShader.replace('#include <begin_vertex>', `
    #include <begin_vertex>
-   vec3 localPane = (instanceMatrix * vec4(position, 1.)).xyz;
-   pane = vec2(localPane.x + localPane.z, localPane.y) / vec2(2.3, 3.2);`);
-  shader.fragmentShader = varying + shader.fragmentShader.replace('#include <emissivemap_fragment>', `
+   vec3 p = (instanceMatrix * vec4(position, 1.)).xyz;
+   float height=length(instanceMatrix[1].xyz);
+   float depth=length(instanceMatrix[2].xyz);
+   facade = vec3(p.x+p.z, p.y, -1.);
+   if(height>=7. && depth>8. && length(instanceMatrix[0].xyz)>8.) {
+    float style=mod(floor(abs(instanceMatrix[3].x)*17.)+step(.5,abs(normal.x))*3.,8.);
+    facade=vec3(uv.x,uv.y*floor(height/3.35+.5),style);
+   }`);
+  shader.fragmentShader = 'uniform sampler2D storeys;'+varying + shader.fragmentShader.replace('#include <emissivemap_fragment>', `
    #include <emissivemap_fragment>
-   float room = fract(sin(dot(floor(pane),vec2(12.98,78.23))) * 43758.54);
-   float frame = smoothstep(0.01,0.06,abs(fract(pane.x)-0.5));
-   diffuseColor.rgb *= 0.4 + frame*0.6;
-   totalEmissiveRadiance += frame * (room > .72 ? vec3(.85,.4,.09) : vec3(.016,.036,.09)) * room;`);
+   if(facade.z>=0.) {
+    float shop=1.-step(1.,facade.y);
+    vec2 tile=vec2(mod(facade.z,2.),floor(facade.z/2.)*2.+shop);
+    vec2 st=vec2(facade.x,1.-fract(facade.y));
+    vec2 atlas=(tile+mix(vec2(.006,.025),vec2(.994,.975),st))*vec2(.5,.125);
+    atlas.y=1.-atlas.y;
+    vec2 full=facade.xy*vec2(.5,.125);
+    vec3 texel=textureGrad(storeys,atlas,dFdx(full),dFdy(full)).rgb;
+    diffuseColor.rgb=texel*(.75+.48*diffuseColor.rgb);
+    totalEmissiveRadiance+=texel*(.05+.59*smoothstep(.65,.95,texel.r)*step(texel.b,.36)+.19*shop);
+   } else {
+    vec2 pane=facade.xy/vec2(1.7,3.2);
+    vec2 f=fract(pane);
+    float room=fract(sin(dot(floor(pane),vec2(12.98,78.23)))*43758.54);
+    float frame=smoothstep(.01,.055,min(f.x,1.-f.x));
+    float blind=step(.3+room*.6,f.y);
+    diffuseColor.rgb*=frame*(.5+room+.25*blind);
+    totalEmissiveRadiance+=frame*mix(vec3(.018,.055,.082),vec3(.85,.44,.16),step(.75,room))*(.28+f.y*.72)*(1.-.56*blind);
+   }`);
  };
  return glass;
 }
 
 export function createCorridorAssets() {
  const mineral = createMineralTexture();
+ const leaves=leafMap();
+ const street=typeof document==='undefined'?new THREE.Texture():streetAtlas();
  return {
-  mineral,
-  box: new THREE.BoxGeometry(), canopy: new THREE.IcosahedronGeometry(1, 1), round: new THREE.SphereGeometry(1, 16, 10),
+  mineral, leaves, street,
+  box: new THREE.BoxGeometry(), canopy: sprays(), round: new THREE.SphereGeometry(1, 16, 10),
   solid: mineralMaterial(ENV_FINISHES.solid, mineral),
   concrete: mineralMaterial(ENV_FINISHES.concrete, mineral),
   steel: new THREE.MeshStandardMaterial(ENV_FINISHES.steel),
-  glass: cityGlass(),
+  glass: cityGlass(street),
   glow: new THREE.MeshBasicMaterial({ toneMapped: false }),
-  foliage: new THREE.MeshStandardMaterial(ENV_FINISHES.foliage),
+  foliage: new THREE.MeshStandardMaterial({...ENV_FINISHES.foliage,map:leaves,alphaTest:.29,side:THREE.DoubleSide,emissive:0x0b1406}),
  };
 }
 type Assets = ReturnType<typeof createCorridorAssets>;
@@ -61,7 +86,7 @@ const Instances = memo(function Instances({ items, geometry, material }: { items
   // belong to this chunk and must be released when it leaves the window.
   return () => { mesh.dispose(); };
  }, [items]);
- return <instancedMesh ref={ref} args={[geometry, material, items.length]} dispose={null}/>;
+ return <instancedMesh receiveShadow castShadow={!(material instanceof THREE.MeshBasicMaterial)} ref={ref} args={[geometry, material, items.length]} dispose={null}/>;
 });
 
 function makePlates(plates: Plate[]) {

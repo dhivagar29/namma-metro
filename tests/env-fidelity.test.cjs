@@ -189,7 +189,7 @@ test('every streaming cell, including portals, fits the original 15k / 54 scener
  console.log(`Environment budget, every 160 m: ${maxInstances} instances / ${maxBatches} batches; ${maxSlice} largest slice. Includes main track.`);
 });
 
-test('preserve the original route, ads, cab, crowds, traffic and audio across the game rework', () => {
+test('preserve the original route, ads, cab, crowds and audio across the game rework', () => {
  // Fixed hashes work in source archives too; tests never need git or a network.
  const locks = {
   'src/routes.ts': '07ea13a28005c986517dd79b5cdb9d15330eac7e27d2ea5a2dc4ebd1abb277dd',
@@ -198,8 +198,6 @@ test('preserve the original route, ads, cab, crowds, traffic and audio across th
   'src/corridor.ts': '2ab2c4f576596a03b270d0c9eba73421eacf533841de9f7bc3a30a8649a5c8f0',
   'src/Cab.tsx': '05c60bb10e1ee654d0983d88c396e1b3a21951cabf4fb88529ee643cd9d83e5c',
   'src/liveliness.ts': '9fb669275819c5c640c60c1a1531f1e40f2d892dfc8e1cc2e59d35e4b02e7e30',
-  'src/Traffic.tsx': '42835959f30418d1fa9bf1ad942d307a7131f46c076a6bb7777c7bf217772986',
-  'src/traffic.ts': '8e7c1f55e700e2ef88744f3abb96cee99adea3014e4959c4e760c176d7096536',
   'src/Passengers.tsx': '65c81ea8e77ac143a4548d4ede147d848f1894f40d4e03304fdf29db1f8a4b0a',
   'src/audio-events.ts': '59701b86f57e7cab5bf3f7ac1ef9a01952408679928a0b33d3d19b60c1560f48',
   'src/audio-physics.ts': 'c3690b0e0171df910842d2cfca8d39958ed34a7d5b8505b0c568902a3ebc9a30',
@@ -216,4 +214,30 @@ test('preserve the original route, ads, cab, crowds, traffic and audio across th
  assert.match(world, /dpr=\{\[1,1\.5\]\}/);
  assert.match(world, /source=\{soldBoardSource\(board\.hopIndex\)\}/);
  assert.doesNotMatch(world, /<Track\s/, 'no duplicate camera-attached rail strip');
+});
+
+test('four road vehicles have wheel clearance, merged coloured bodywork and bounded geometry',()=>{
+ const {vehicles,vehicleGeometry}=load('vehicles');
+ assert.deepEqual(vehicles,['saloon','auto','hatch','bus']);
+ for(const model of vehicles) {
+  const g=vehicleGeometry(model);
+  g.computeBoundingBox();
+  const {min,max}=g.boundingBox;
+  assert.ok(Math.abs(min.y)<1e-5 && max.y>1.4 && max.y<3.6,model);
+  assert.ok(max.x-min.x<3 && max.z-min.z<12);
+  assert.equal(g.attributes.position.count,g.attributes.color.count);
+  assert.ok(g.index.count/3<700);
+  g.dispose();
+ }
+});
+test('layered canopy has mipmapped cutouts and geometry on both sides of the trunk',()=>{
+ const {leafMap,sprays}=load('streetscape');
+ const map=leafMap(),g=sprays();
+ const alpha=map.image.data.filter((_,i)=>i%4===3);
+ assert.ok(alpha.includes(0)&&alpha.includes(255)&&map.generateMipmaps);
+ g.computeBoundingBox();
+ assert.ok(g.boundingBox.min.z<-.5&&g.boundingBox.max.z>.5);
+ assert.equal(g.attributes.uv.count,g.attributes.position.count);
+ assert.ok(g.index.count/3<=40);
+ g.dispose();map.dispose();
 });

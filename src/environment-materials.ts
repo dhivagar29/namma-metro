@@ -51,7 +51,19 @@ export function mineralMaterial(finish: THREE.MeshStandardMaterialParameters, te
     vec3 mineralAxis = abs(vMineralNormal);
     vec2 mineralUv = mineralAxis.y > max(mineralAxis.x, mineralAxis.z) ? vMineralPosition.xz
      : (mineralAxis.x > mineralAxis.z ? vMineralPosition.zy : vMineralPosition.xy);
-    diffuseColor.rgb *= texture2D(map, mineralUv * 0.5).rgb;`);
+    vec3 grain=texture2D(map, mineralUv * 0.5).rgb;
+    diffuseColor.rgb *= clamp((grain-.92)*2.7+.86,.25,1.2);
+    if(mineralAxis.y>.9) {
+     // Contact and oil staining in the rail seats, lane wear on asphalt.
+     float across=abs(vMineralPosition.x+2.1);
+     float rail=abs(abs(across-2.1)-.7175);
+     if(across<5. && vMineralPosition.y<.09)
+      diffuseColor.rgb *= .5+.5*smoothstep(.04,.45,rail);
+     if(across>10. && across<22. && vMineralPosition.y<-.75) {
+      float tyre=abs(abs(abs(across-16.1)-1.7)-.64);
+      diffuseColor.rgb *= .64+.36*smoothstep(.04,.45,tyre);
+     }
+    }`);
  };
  material.customProgramCacheKey = () => 'corridor-mineral-metres-v1';
  return material;

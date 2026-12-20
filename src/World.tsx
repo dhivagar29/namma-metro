@@ -17,6 +17,17 @@ import { PlayerTrain } from './PlayerTrain';
 import { Horizon, palettes, PlatformLights, Rain } from './Atmosphere';
 import type { Weather, Camera } from './duty';
 type Props = { simulation: MutableRefObject<Simulation>; control: MutableRefObject<Control>; paused: boolean; cameraMode: Camera; weather: Weather; loaded: () => void };
+// Avoid starting a software renderer with MSAA and a shadow atlas. Keep
+// hardware quality adaptive too, since mobile fill rate varies considerably.
+function softwareRenderer() {
+ const context=document.createElement('canvas').getContext('webgl2');
+ if(!context)return true;
+ const info=context.getExtension('WEBGL_debug_renderer_info');
+ const renderer=info?context.getParameter(info.UNMASKED_RENDERER_WEBGL):'';
+ context.getExtension('WEBGL_lose_context')?.loseContext();
+ return /swiftshader|llvmpipe|software/i.test(renderer);
+}
+const software=softwareRenderer();
 const PURPLE = '#71358f';
 function Sign({ text, sub, p, width = 8, color = PURPLE, mark }: { text: string; sub: string; p: V3; width?: number; color?: string; mark?: 'kanaka' }) {
  const texture = useMemo(() => {
@@ -103,7 +114,8 @@ function Scenery({ simulation, control, paused, cameraMode, weather, loaded }: P
  const fog=useMemo(()=>new THREE.Color(palette.fog),[palette]);
  const dark=useMemo(()=>new THREE.Color('#151832'),[]);
  const sky=useRef<THREE.HemisphereLight>(null), sunLight=useRef<THREE.DirectionalLight>(null), fluorescent=useRef<THREE.PointLight>(null);
- const [eco,setEco]=useState(false);
+ const [eco,setEco]=useState(software);
+ useEffect(()=>{if(software)setDpr(.72);},[setDpr]);
  const samples=useRef({time:0,count:0});
  const slices=useMemo(()=>nearbySlices(chunk*CHUNK_M).filter(s=>!eco || s.start<(chunk+3)*CHUNK_M),[chunk,eco]);
  const billboards=useMemo(()=>nearbyBillboards(chunk*CHUNK_M),[chunk]);
@@ -132,6 +144,11 @@ function Scenery({ simulation, control, paused, cameraMode, weather, loaded }: P
    }
   }
   if(moving.current) moving.current.position.z=s.position;
+  // A cell behind the camera is retained for reuse, but its very wide
+  // ground bounding sphere would otherwise defeat frustum culling.
+  if(moving.current)for(const cell of moving.current.children){
+   if(cell.name.startsWith('corridor:'))cell.visible=cell.position.z+s.position<CHUNK_M+24;
+  }
   const nextChunk=Math.floor(s.position/CHUNK_M);if(nextChunk!==chunk)setChunk(nextChunk);
   const chase=cameraMode==='Chase', cab=cameraMode==='Driver cab';
   const under=isEnclosed(s.position);
@@ -147,8 +164,8 @@ function Scenery({ simulation, control, paused, cameraMode, weather, loaded }: P
   const frameDt=Math.min(.15,dt);
   if(scene.fog instanceof THREE.Fog) {
    scene.fog.color.lerp(under?dark:fog,1-Math.exp(-frameDt*3));
-   scene.fog.far=THREE.MathUtils.damp(scene.fog.far,under?155:eco?320:weather==='Monsoon'?370:600,4,frameDt);
-   scene.fog.near=under?14:55;
+   scene.fog.far=THREE.MathUtils.damp(scene.fog.far,under?155:eco?340:weather==='Monsoon'?370:600,4,frameDt);
+   scene.fog.near=under?14:26;
   }
   if(sky.current)sky.current.intensity=THREE.MathUtils.damp(sky.current.intensity,under?.58:palette.fill,4,frameDt);
   if(sunLight.current)sunLight.current.intensity=THREE.MathUtils.damp(sunLight.current.intensity,under?.08:palette.intensity*(1-light.dusk*.42),4,frameDt);
@@ -160,13 +177,16 @@ function Scenery({ simulation, control, paused, cameraMode, weather, loaded }: P
   <Horizon weather={weather} simulation={simulation}/>
   {weather==='Monsoon' && <Rain simulation={simulation}/>}
   <hemisphereLight ref={sky} args={[palette.sky,palette.ground,palette.fill]}/>
-  <directionalLight ref={sunLight} position={[65,36,-65]} intensity={palette.intensity} color={palette.sun}/>
+  <directionalLight ref={sunLight} position={[42,30,-47]} castShadow={!eco && weather!=='Night'}
+   shadow-mapSize-width={1536} shadow-mapSize-height={1536}
+   shadow-camera-left={-62} shadow-camera-right={62} shadow-camera-top={52} shadow-camera-bottom={-52}
+   shadow-camera-near={1} shadow-camera-far={160} shadow-normalBias={.04} shadow-bias={-.0003} intensity={palette.intensity} color={palette.sun}/>
   <pointLight ref={fluorescent} position={[0,4,-10]} color="#b8dcff" intensity={10} distance={55} decay={1.2}/>
   <PassingMetro simulation={simulation}/>
   <group ref={moving}>
    <Traffic simulation={simulation}/>
    <CorridorAssets>{slices.map(slice=><CorridorChunk key={slice.key} slice={slice}
-    distant={eco && slice.start >= (chunk+2)*CHUNK_M}/>)}</CorridorAssets>
+    distant={slice.start >= (chunk+2)*CHUNK_M}/>)}</CorridorAssets>
    {billboards.map(board=><Billboard key={board.hopIndex} board={board} paused={paused} source={soldBoardSource(board.hopIndex)}/>)}
    {nearby.map(index=><group key={index}>
     <Station index={index} simulation={simulation}/>
@@ -178,8 +198,8 @@ function Scenery({ simulation, control, paused, cameraMode, weather, loaded }: P
  </>;
 }
 export default memo(function World(props: Props) {
- return <Canvas camera={{fov:66,near:.08,far:850,position:[0,2.8,3]}} dpr={[1,1.5]}
-  frameloop={props.paused?'demand':'always'} gl={{antialias:false,powerPreference:'high-performance'}}>
+ return <Canvas shadows="percentage" camera={{fov:66,near:.08,far:850,position:[0,2.8,3]}} dpr={[1,1.5]}
+  frameloop={props.paused?'demand':'always'} gl={{antialias:!software,powerPreference:'high-performance'}}>
   <Suspense fallback={null}><Scenery {...props}/></Suspense>
  </Canvas>;
 });

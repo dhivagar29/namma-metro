@@ -9,7 +9,7 @@ import { Blocks, type Block } from './geometry';
 
 type Sim = MutableRefObject<Simulation>;
 export const palettes = {
-  Sunset: { fog: '#f39b89', sky: '#ffdfef', ground: '#8e75bf', sun: '#ffae62', intensity: 3.6, fill: 1.72 },
+  Sunset: { fog: '#dda092', sky: '#daeaff', ground: '#978e9f', sun: '#ffc080', intensity: 3.2, fill: 1.48 },
   Night: { fog: '#3c497e', sky: '#8cbaff', ground: '#ad76cc', sun: '#c6dfff', intensity: 1.6, fill: .85 },
   Monsoon: { fog: '#87a2af', sky: '#d3e4fa', ground: '#647b96', sun: '#fee0b8', intensity: 1.45, fill: 1.65 },
 };

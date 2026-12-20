@@ -3,7 +3,7 @@ import { groundHeight, tunnelSections, tunnelExitM } from './corridor';
 import { stationPosition } from './routes';
 import { block, emptyKit, random, weathered, ENV_BUDGET, type SceneryKit } from './environment';
 import { tree, windows, roofline, horizonBuilding } from './building-details';
-import { guideway, runningTrack, ballastBed } from './track-environment';
+import { parapetSpans, guideway, runningTrack, ballastBed } from './track-environment';
 export { random } from './environment';
 export type { SceneryKit, Plate } from './environment';
 
@@ -50,7 +50,7 @@ export function landmarkPlacements(hop: CorridorHop) {
 function landmarkKit(k: SceneryKit, spec: ReturnType<typeof landmarkPlacements>[number], base: number) {
  const { landmark: l, tag, side, seed } = spec;
  const rng=random(seed), z=base-spec.distance, g=groundHeight(spec.distance);
- const x=side*(29+rng()*9), color=weathered(l.color,seed), width=24+rng()*6, depth=30;
+ const x=side*(42+rng()*6), color=weathered(l.color,seed), width=24+rng()*6, depth=30;
  const add=(dx:number,y:number,dz:number,w:number,h:number,d:number,c=color)=>block(k.solid,[x+dx,g+y,z+dz],[w,h,d],c);
  const roof=(dx:number,h:number,dz:number,w:number,d:number,tank=false)=>roofline(k,x+dx,g+h,z+dz,w,d,seed,tank);
  let signY=13, signW=26, signZ=depth/2+.4;
@@ -244,8 +244,8 @@ export function makeSurface(slice: CorridorSlice): SceneryKit {
   block(k.solid,[-2,g-.3,z],[330,.6,b-a],rural?'#898568':green?'#6a7860':'#686f61');
   for(const side of [-1,1]) {
    const x=side===1?14:-18;
-   block(k.solid,[x,g+.04,z],[yard?7:12,.08,b-a],'#49575a');
-   block(k.solid,[x+side*6.4,g+.16,z],[1.6,.3,b-a],'#b9b09b');
+   block(k.solid,[x,g+.04,z],[yard?7:12,.08,b-a],'#3a4147');
+   block(k.solid,[x+side*6.4,g+.16,z],[1.6,.3,b-a],'#9d988b');
    block(k.solid,[x,g+.1,z],[.13,.035,Math.min(7,b-a)],'#c7bf9e');
   }
   if(!yard&&g<-2) {
@@ -259,15 +259,17 @@ export function makeSurface(slice: CorridorSlice): SceneryKit {
  // Stable global slots: assets neither move nor multiply when a chunk streams.
  for(let d=Math.ceil(start/40)*40;d<end;d+=40) {
   const z=start-d,g=groundHeight(d);
+  if(parapetSpans(d,d+.1).length) {
   block(k.steel,[3.5,2.9,z],[.17,5.8,.2],'#7e8e8a');
   block(k.steel,[-2.1,5.75,z],[11.4,.16,.17],'#687f83');
   block(k.concrete,[3.5,.4,z],[.65,.8,.7],'#b3b09b');
   block(k.steel,[3.15,4.7,z],[.12,2,.14],'#889087',[0,0,-.55]);
   for(const wire of [0,-4.2]) block(k.solid,[wire,5.55,z],[.17,.35,.17],'#c3bd9f');
+  }
   for(const side of [-1,1]) {
    const x=side===1?20:-25;
    if(!yard) {block(k.solid,[x,g+6,z],[.15,12,.15],'#8d9a90');block(k.glow,[x-side*1.3,g+11.7,z],[2.8,.12,.3],'#efd09b');}
-   if(!rural || rng()>.4) tree(k,x+side*2,g,z+8,.85+rng()*.6,green?'#405f47':'#536c4f');
+   if(!rural || rng()>.4) tree(k,x+side*.65,g,z+8,1.25+rng()*.95,green?'#547744':'#738749');
    // A second, lower horizon behind the named landmarks. Never mask lakes.
    if(!yard&&!hasLake&&!rural&&d%ENV_BUDGET.horizonSpacing===0) {
     const x2=side*(76+rng()*33),h=green?7+rng()*9:12+rng()*(hop.i<10?29:18),w=11+rng()*11;
@@ -288,22 +290,26 @@ export function makeSurface(slice: CorridorSlice): SceneryKit {
    if(landmarks.some(l=>l.side===side && Math.abs(d-l.distance)<58)) continue;
    const seed=Math.floor(d/32)+side*211, r=random(Math.imul(seed,17077));
    const g=groundHeight(d), z=start-d, x=side*(34+r()*7);
-   if(rural || green || r()<.24) {
+   if(rural || green || r()<.14) {
     tree(k,x,g,z,1.7+r());
     tree(k,x+side*8,g,z+12,1.1+r(), '#a4476c');
     continue;
    }
-   const h=7+Math.floor(r()*5)*3, w=14+r()*7;
+   const floors=3+Math.floor(r()*4),h=floors*3.4,w=14+r()*7;
    const paint=['#ce987d','#decaac','#95a7ac','#9c919d'][Math.floor(r()*4)];
-   block(k.solid,[x,g+h/2,z],[w,h,23],paint);
-   block(k.concrete,[x,g+h,z],[w+1,.55,24],'#e1d2bc');
+   const face=x-side*w/2;
+   block(k.glass,[x,g+h/2,z],[w,h,23],paint);
+   block(k.concrete,[x,g+h,z],[w+.8,.43,24],'#dbd5c6');
    block(k.solid,[x+2,g+h+1.1,z-4],[6,2.2,7],paint);
-   for(let y=4;y<h;y+=4) {
-    block(k.glass,[x,g+y,z+11.55],[w-1,1.75,.12],'#516274');
-    block(k.glass,[x-side*(w/2+.05),g+y,z],[.12,1.75,21],'#44495c');
+   block(k.concrete,[x+2,g+h+2.23,z-4],[6.5,.19,7.5],'#c3bdb1');
+   for(let floor=1;floor<floors;floor++) {
+    const balcony=floor>1 && seed%3!==0;
+    block(k.concrete,[face-side*.28,g+floor*3.4,z],[balcony?1.75:.77,.2,23.2],'#c8bfab');
+    if(balcony)block(k.steel,[face-side*1.1,g+floor*3.4+.51,z],[.1,.88,22.5],'#505e61');
    }
-   block(k.solid,[x-side*(w/2+.7),g+3,z],[2.4,.34,22],seed%2?'#bd4563':'#1b9287');
-   block(k.glow,[x-side*(w/2+1),g+2.7,z],[.15,.15,18],'#ffd187');
+   for(const dz of [-10.9,10.9])block(k.solid,[face-side*.5,g+h/2,z+dz],[1,h,.54],paint);
+   block(k.solid,[face-side*1.1,g+2.5,z],[2.6,.18,21],seed%2?'#ad5639':'#245a5d',[0,0,side*.13]);
+   block(k.glow,[face-side*1.8,g+2.43,z],[.13,.08,18],'#ffcf92');
   }
  }
  return k;

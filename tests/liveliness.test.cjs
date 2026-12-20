@@ -155,7 +155,7 @@ test('camera and panel motion are small, deterministic, and still at rest; dusk 
 });
 
 test('traffic is capped, streamed, on existing road lanes, and absent inside every tunnel/portal section',()=>{
- assert.equal(TRAFFIC_COUNT,24);assert.equal(TRAFFIC_INSTANCES,144);
+ assert.equal(TRAFFIC_COUNT,64);assert.equal(TRAFFIC_INSTANCES,TRAFFIC_COUNT);
  const positions=[0,totalLengthM,...Array.from({length:69},(_,i)=>i*640),...corridor.flatMap(h=>[h.start-1,h.start,h.start+1]),tunnelExitM-1,tunnelExitM,tunnelExitM+1];
  for(const position of positions)for(let slot=0;slot<TRAFFIC_COUNT;slot++) {
   const car=trafficPose(slot,position,position/14);
