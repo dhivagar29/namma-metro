@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
+import { memo, Suspense, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { kannada, stations, stationPosition } from './routes';
@@ -13,7 +13,10 @@ import { CHUNK_M, isEnclosed, nearbySlices } from './corridor';
 import { CorridorAssets, CorridorChunk } from './CorridorChunk';
 import { Billboard } from './Billboard';
 import { nearbyBillboards, soldBoardSource } from './billboards';
-type Props = { simulation: MutableRefObject<Simulation>; control: MutableRefObject<Control>; paused: boolean };
+import { PlayerTrain } from './PlayerTrain';
+import { Horizon, palettes, PlatformLights, Rain } from './Atmosphere';
+import type { Weather, Camera } from './duty';
+type Props = { simulation: MutableRefObject<Simulation>; control: MutableRefObject<Control>; paused: boolean; cameraMode: Camera; weather: Weather; loaded: () => void };
 const PURPLE = '#71358f';
 function Sign({ text, sub, p, width = 8, color = PURPLE, mark }: { text: string; sub: string; p: V3; width?: number; color?: string; mark?: 'kanaka' }) {
  const texture = useMemo(() => {
@@ -82,6 +85,7 @@ const Station = memo(function Station({ index, simulation }: { index: number; si
  }, [underground]);
  return <group position={[0,0,-stationPosition(index)]}>
   <Blocks items={kit}/>
+  <PlatformLights index={index}/>
   {[-28,14,64,108].map(z=><group key={z}>
    <Sign text={stations[index]} sub={kannada[index]} p={[5,4.25,z]} width={6.1}/>
    <Sign text={stations[index]} sub={kannada[index]} p={[-9.2,4.25,z]} width={6.1}/>
@@ -92,14 +96,19 @@ const Station = memo(function Station({ index, simulation }: { index: number; si
   <Passengers index={index} simulation={simulation}/>
  </group>;
 });
-function Scenery({ simulation, control, paused }: Props) {
- const moving=useRef<THREE.Group>(null); const [chunk,setChunk]=useState(0);
- const {camera,gl,scene}=useThree(); const look=useRef({x:0,y:0,dragging:false});
- const dusk=useMemo(()=>new THREE.Color('#bda49d'),[]), evening=useMemo(()=>new THREE.Color('#9297ab'),[]), skyTarget=useMemo(()=>new THREE.Color(),[]), dark=useMemo(()=>new THREE.Color('#101f2a'),[]);
- const ambient=useRef<THREE.AmbientLight>(null), sky=useRef<THREE.HemisphereLight>(null), sunLight=useRef<THREE.DirectionalLight>(null), sun=useRef<THREE.Mesh>(null), fluorescent=useRef<THREE.PointLight>(null);
- const warm=useMemo(()=>new THREE.Color('#f6d7b7'),[]), cool=useMemo(()=>new THREE.Color('#99c6de'),[]);
- const slices=useMemo(()=>nearbySlices(chunk*CHUNK_M),[chunk]);
+function Scenery({ simulation, control, paused, cameraMode, weather, loaded }: Props) {
+ const moving=useRef<THREE.Group>(null);
+ const [chunk,setChunk]=useState(()=>Math.floor(simulation.current.position/CHUNK_M));
+ const {camera,gl,scene,setDpr}=useThree(); const look=useRef({x:0,y:0,dragging:false});
+ const palette=palettes[weather];
+ const fog=useMemo(()=>new THREE.Color(palette.fog),[palette]);
+ const dark=useMemo(()=>new THREE.Color('#151832'),[]);
+ const sky=useRef<THREE.HemisphereLight>(null), sunLight=useRef<THREE.DirectionalLight>(null), fluorescent=useRef<THREE.PointLight>(null);
+ const [eco,setEco]=useState(false);
+ const samples=useRef({time:0,count:0});
+ const slices=useMemo(()=>nearbySlices(chunk*CHUNK_M).filter(s=>!eco || s.start<(chunk+3)*CHUNK_M),[chunk,eco]);
  const billboards=useMemo(()=>nearbyBillboards(chunk*CHUNK_M),[chunk]);
+ useEffect(loaded,[loaded]);
  useEffect(()=>{
   const canvas=gl.domElement;
   const down=(e:PointerEvent)=>{look.current.dragging=true;canvas.setPointerCapture(e.pointerId);};
@@ -111,37 +120,57 @@ function Scenery({ simulation, control, paused }: Props) {
  },[gl,paused]);
  useFrame((_,dt)=>{
   const s=simulation.current;
+  if(!paused && !eco) {
+   const batch=samples.current;
+   batch.time+=dt;
+   if(++batch.count===12 || (batch.time>1.5 && batch.count>=5)) {
+    if(batch.time/batch.count>.055) {
+     setEco(true);
+     setDpr(batch.time/batch.count>.14 ? .65 : .9);
+    }
+    batch.time=batch.count=0;
+   }
+  }
   if(moving.current) moving.current.position.z=s.position;
   const nextChunk=Math.floor(s.position/CHUNK_M);if(nextChunk!==chunk)setChunk(nextChunk);
-  camera.rotation.order='YXZ';camera.rotation.y=THREE.MathUtils.damp(camera.rotation.y,look.current.x,8,dt);
+  const chase=cameraMode==='Chase', cab=cameraMode==='Driver cab';
+  const under=isEnclosed(s.position);
+  // Tuck in above the roof before entering the oval tunnel or a station.
+  const clearance=Math.min(Math.abs(s.position-stationPosition(s.target)),Math.abs(s.position-stationPosition(Math.max(0,s.target-1))));
+  const open=under || isEnclosed(s.position-30) ? 0 : THREE.MathUtils.smoothstep(clearance,150,225);
+  const offset=chase ? (under || isEnclosed(s.position-30) ? .55 : 1.7+open*1.27) : 0;
+  camera.rotation.order='YXZ';camera.rotation.y=THREE.MathUtils.damp(camera.rotation.y,look.current.x+offset*.04,8,dt);
   const motion=cabMotion(s,control.current), light=dutyLight(s.elapsed);
-  camera.rotation.x=THREE.MathUtils.damp(camera.rotation.x,-.035+look.current.y+motion.pitch,8,dt);
+  camera.rotation.x=THREE.MathUtils.damp(camera.rotation.x,(chase?-.13:cab?-.035:-.085)+look.current.y+motion.pitch,8,dt);
   camera.rotation.z=THREE.MathUtils.damp(camera.rotation.z,motion.roll,7,dt);
-  camera.position.x=motion.x;camera.position.y=2.8+motion.y;
-  const under=isEnclosed(s.position), frameDt=paused?0:Math.min(dt,.1);
-  skyTarget.copy(dusk).lerp(evening,light.dusk);
-  (scene.background as THREE.Color).lerp(under?dark:skyTarget,1-Math.exp(-frameDt*2.5));
-  if(scene.fog instanceof THREE.Fog){scene.fog.color.copy(scene.background as THREE.Color);scene.fog.far=THREE.MathUtils.damp(scene.fog.far,under?160:640,3,frameDt);scene.fog.near=THREE.MathUtils.damp(scene.fog.near,under?25:140,3,frameDt);}
-  const blend=1-Math.exp(-frameDt*4);
-  if(ambient.current){ambient.current.color.lerp(under?cool:warm,blend);ambient.current.intensity=THREE.MathUtils.damp(ambient.current.intensity,under?.85:light.ambient,4,frameDt);}
-  if(sky.current){sky.current.color.lerp(under?cool:warm,blend);sky.current.intensity=THREE.MathUtils.damp(sky.current.intensity,under?.9:light.sky,4,frameDt);}
-  if(sunLight.current)sunLight.current.intensity=THREE.MathUtils.damp(sunLight.current.intensity,under?.1:light.sun,4,frameDt);
-  if(sun.current){sun.current.visible=!under;sun.current.position.y=78-light.dusk*24;}
-  if(fluorescent.current)fluorescent.current.intensity=THREE.MathUtils.damp(fluorescent.current.intensity,under?18:0,4,frameDt);
+  camera.position.set(offset+motion.x,(chase?4.75-open*1.55:2.8)+motion.y,chase?13:cab?3:0);
+  const frameDt=Math.min(.15,dt);
+  if(scene.fog instanceof THREE.Fog) {
+   scene.fog.color.lerp(under?dark:fog,1-Math.exp(-frameDt*3));
+   scene.fog.far=THREE.MathUtils.damp(scene.fog.far,under?155:eco?320:weather==='Monsoon'?370:600,4,frameDt);
+   scene.fog.near=under?14:55;
+  }
+  if(sky.current)sky.current.intensity=THREE.MathUtils.damp(sky.current.intensity,under?.58:palette.fill,4,frameDt);
+  if(sunLight.current)sunLight.current.intensity=THREE.MathUtils.damp(sunLight.current.intensity,under?.08:palette.intensity*(1-light.dusk*.42),4,frameDt);
+  if(fluorescent.current)fluorescent.current.intensity=THREE.MathUtils.damp(fluorescent.current.intensity,under?32:weather==='Night'?27:9,4,frameDt);
  });
- const nearby=stations.map((_,i)=>i).filter(i=>Math.abs(stationPosition(i)-chunk*CHUNK_M)<850);
+ const nearby=stations.map((_,i)=>i).filter(i=>Math.abs(stationPosition(i)-chunk*CHUNK_M)<(eco?510:850));
  return <>
-  <color attach="background" args={['#bda49d']}/><fog attach="fog" args={['#bda49d',140,640]}/>
-  <ambientLight ref={ambient} intensity={.95} color="#f6d7b7"/>
-  <hemisphereLight ref={sky} args={['#f6d7b7','#354b61',1.2]}/>
-  <directionalLight ref={sunLight} position={[-25,40,-120]} intensity={2.15} color="#ffc78e"/>
-  <pointLight ref={fluorescent} position={[0,4,-16]} color="#acd9ed" intensity={0} distance={55} decay={1.2}/>
-  <mesh ref={sun} position={[-145,78,-600]}><sphereGeometry args={[18,24,16]}/><meshBasicMaterial color="#ffd6a0" fog={false}/></mesh>
+  <color attach="background" args={[palette.fog]}/><fog attach="fog" args={[palette.fog,55,600]}/>
+  <Horizon weather={weather} simulation={simulation}/>
+  {weather==='Monsoon' && <Rain simulation={simulation}/>}
+  <hemisphereLight ref={sky} args={[palette.sky,palette.ground,palette.fill]}/>
+  <directionalLight ref={sunLight} position={[65,36,-65]} intensity={palette.intensity} color={palette.sun}/>
+  <pointLight ref={fluorescent} position={[0,4,-10]} color="#b8dcff" intensity={10} distance={55} decay={1.2}/>
   <PassingMetro simulation={simulation}/>
   <group ref={moving}><Traffic simulation={simulation}/><CorridorAssets>{slices.map(slice=><CorridorChunk key={slice.key} slice={slice}/>)}</CorridorAssets>{billboards.map(board=><Billboard key={board.hopIndex} board={board} paused={paused} source={soldBoardSource(board.hopIndex)}/>)}{nearby.map(index=><Station key={index} index={index} simulation={simulation}/>)}</group>
-  <Cab simulation={simulation} control={control}/>
+  {cameraMode==='Driver cab' && <Cab simulation={simulation} control={control}/>}
+  {cameraMode==='Chase' && <PlayerTrain simulation={simulation}/>}
  </>;
 }
 export default memo(function World(props: Props) {
- return <Canvas camera={{fov:66,near:.08,far:850,position:[0,2.8,3]}} dpr={[1,1.5]} gl={{antialias:true,powerPreference:'high-performance'}}><Scenery {...props}/></Canvas>;
+ return <Canvas camera={{fov:66,near:.08,far:850,position:[0,2.8,3]}} dpr={[1,1.5]}
+  frameloop={props.paused?'demand':'always'} gl={{antialias:false,powerPreference:'high-performance'}}>
+  <Suspense fallback={null}><Scenery {...props}/></Suspense>
+ </Canvas>;
 });

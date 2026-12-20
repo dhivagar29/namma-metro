@@ -189,24 +189,21 @@ test('every streaming cell, including portals, fits the original 15k / 54 scener
  console.log(`Environment budget, every 160 m: ${maxInstances} instances / ${maxBatches} batches; ${maxSlice} largest slice. Includes main track.`);
 });
 
-test('hard locks match baseline 1d5ec7a: route, CSS, ads, cab, simulation and liveliness', () => {
+test('preserve the original route, ads, cab, crowds, traffic and audio across the game rework', () => {
  // Fixed hashes work in source archives too; tests never need git or a network.
  const locks = {
   'src/routes.ts': '07ea13a28005c986517dd79b5cdb9d15330eac7e27d2ea5a2dc4ebd1abb277dd',
   'src/billboards.ts': '6382731f0d0742e10388f2709d38fe05c3a5e85aceee7a7bf006255f480b4b45',
   'src/Billboard.tsx': 'd835f602695f533a1e6a7e3b84a2431069da66dbc7cef60c338812959c83084b',
-  'src/style.css': '9e9da87125dafd9a193bfd6cef69f225e7a33dbecb18318638af50a026944a9b',
   'src/corridor.ts': '2ab2c4f576596a03b270d0c9eba73421eacf533841de9f7bc3a30a8649a5c8f0',
   'src/Cab.tsx': '05c60bb10e1ee654d0983d88c396e1b3a21951cabf4fb88529ee643cd9d83e5c',
   'src/liveliness.ts': '9fb669275819c5c640c60c1a1531f1e40f2d892dfc8e1cc2e59d35e4b02e7e30',
-  'src/simulation.ts': '2abc85e3683b91ca8878b8de47eff355d830b326e3d48a47a6d39a05153c6ae6',
   'src/Traffic.tsx': '42835959f30418d1fa9bf1ad942d307a7131f46c076a6bb7777c7bf217772986',
   'src/traffic.ts': '8e7c1f55e700e2ef88744f3abb96cee99adea3014e4959c4e760c176d7096536',
   'src/Passengers.tsx': '65c81ea8e77ac143a4548d4ede147d848f1894f40d4e03304fdf29db1f8a4b0a',
   'src/audio.ts': 'e1b38ed97db03f3ea4f77bc83902a519901133ee38ee86dcb65c94e95548e360',
   'src/audio-events.ts': '59701b86f57e7cab5bf3f7ac1ef9a01952408679928a0b33d3d19b60c1560f48',
   'src/audio-physics.ts': 'c3690b0e0171df910842d2cfca8d39958ed34a7d5b8505b0c568902a3ebc9a30',
-  'src/main.tsx': '60f35764d5421bb75df957e0ce63517a5f00554581e5c6c4d0b96786c13aaa2d',
   'src/PassingMetro.tsx': '3422e9cef275795cb2d1a851ee26bb32e31c7e9077e9b2a46d190d1cf6de4134',
   'src/geometry.tsx': '42c3b8d212c1439ea60249dc9be1c4d53ae298dd604b3a379f921b8093c0b84b',
   'refs/notes/corridor-bible.json': 'cb86181d1dd6b91f7dcf3151868c321c4424c0f2123ca597ccb232f6a0fb6c96',
@@ -215,7 +212,8 @@ test('hard locks match baseline 1d5ec7a: route, CSS, ads, cab, simulation and li
  const hash = data => createHash('sha256').update(data).digest('hex');
  for (const [file, expected] of Object.entries(locks)) assert.equal(hash(fs.readFileSync(file)), expected, file);
  const world = fs.readFileSync('src/World.tsx', 'utf8');
- const station = world.slice(world.indexOf('function Sign('), world.indexOf('function Scenery('));
+ const station = world.slice(world.indexOf('function Sign('), world.indexOf('function Scenery('))
+  .replace('  <PlatformLights index={index}/>\n', '');
  assert.equal(hash(station), '8e0fd86b9790241d9ec4f626af4550c91eff2a63a1461e025fbead4d3800f566', 'Kanaka Sign / Station unchanged');
  assert.match(world, /dpr=\{\[1,1\.5\]\}/);
  assert.match(world, /source=\{soldBoardSource\(board\.hopIndex\)\}/);

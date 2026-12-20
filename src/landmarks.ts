@@ -279,7 +279,33 @@ export function makeSurface(slice: CorridorSlice): SceneryKit {
    }
   }
  }
- for(const spec of landmarkPlacements(hop)) if(spec.distance>=start&&spec.distance<end) landmarkKit(k,spec,start);
+ const landmarks=landmarkPlacements(hop);
+ for(const spec of landmarks) if(spec.distance>=start&&spec.distance<end) landmarkKit(k,spec,start);
+ // Infill the gaps between authored landmarks. Keep the waterfront and yard
+ // views clear; tree and building slots are stable across streaming seams.
+ if(!yard && !hasLake) {
+  for(let d=Math.ceil(start/32)*32;d<end;d+=32) for(const side of [-1,1]) {
+   if(landmarks.some(l=>l.side===side && Math.abs(d-l.distance)<58)) continue;
+   const seed=Math.floor(d/32)+side*211, r=random(Math.imul(seed,17077));
+   const g=groundHeight(d), z=start-d, x=side*(34+r()*7);
+   if(rural || green || r()<.24) {
+    tree(k,x,g,z,1.7+r());
+    tree(k,x+side*8,g,z+12,1.1+r(), '#a4476c');
+    continue;
+   }
+   const h=7+Math.floor(r()*5)*3, w=14+r()*7;
+   const paint=['#ce987d','#decaac','#95a7ac','#9c919d'][Math.floor(r()*4)];
+   block(k.solid,[x,g+h/2,z],[w,h,23],paint);
+   block(k.concrete,[x,g+h,z],[w+1,.55,24],'#e1d2bc');
+   block(k.solid,[x+2,g+h+1.1,z-4],[6,2.2,7],paint);
+   for(let y=4;y<h;y+=4) {
+    block(k.glass,[x,g+y,z+11.55],[w-1,1.75,.12],'#516274');
+    block(k.glass,[x-side*(w/2+.05),g+y,z],[.12,1.75,21],'#44495c');
+   }
+   block(k.solid,[x-side*(w/2+.7),g+3,z],[2.4,.34,22],seed%2?'#bd4563':'#1b9287');
+   block(k.glow,[x-side*(w/2+1),g+2.7,z],[.15,.15,18],'#ffd187');
+  }
+ }
  return k;
 }
 

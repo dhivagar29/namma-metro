@@ -6,6 +6,26 @@ import { makeSurface, makeTunnel, type Plate } from './landmarks';
 import { BOX_SLOTS, ENV_FINISHES } from './environment';
 import { createMineralTexture, mineralMaterial } from './environment-materials';
 
+// Project panes in local metres so the lit rooms stay put as a chunk moves.
+// Reuse the glass draw: no geometry, lights or textures per window.
+function cityGlass() {
+ const glass = new THREE.MeshStandardMaterial(ENV_FINISHES.glass);
+ glass.onBeforeCompile = shader => {
+  const varying = '\nvarying vec2 pane;\n';
+  shader.vertexShader = varying + shader.vertexShader.replace('#include <begin_vertex>', `
+   #include <begin_vertex>
+   vec3 localPane = (instanceMatrix * vec4(position, 1.)).xyz;
+   pane = vec2(localPane.x + localPane.z, localPane.y) / vec2(2.3, 3.2);`);
+  shader.fragmentShader = varying + shader.fragmentShader.replace('#include <emissivemap_fragment>', `
+   #include <emissivemap_fragment>
+   float room = fract(sin(dot(floor(pane),vec2(12.98,78.23))) * 43758.54);
+   float frame = smoothstep(0.01,0.06,abs(fract(pane.x)-0.5));
+   diffuseColor.rgb *= 0.4 + frame*0.6;
+   totalEmissiveRadiance += frame * (room > .72 ? vec3(.85,.4,.09) : vec3(.016,.036,.09)) * room;`);
+ };
+ return glass;
+}
+
 export function createCorridorAssets() {
  const mineral = createMineralTexture();
  return {
@@ -14,7 +34,7 @@ export function createCorridorAssets() {
   solid: mineralMaterial(ENV_FINISHES.solid, mineral),
   concrete: mineralMaterial(ENV_FINISHES.concrete, mineral),
   steel: new THREE.MeshStandardMaterial(ENV_FINISHES.steel),
-  glass: new THREE.MeshStandardMaterial(ENV_FINISHES.glass),
+  glass: cityGlass(),
   glow: new THREE.MeshBasicMaterial({ toneMapped: false }),
   foliage: new THREE.MeshStandardMaterial(ENV_FINISHES.foliage),
  };
