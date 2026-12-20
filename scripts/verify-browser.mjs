@@ -18,12 +18,13 @@ try {
  const files=new Set();
  const live=process.env.GAME_URL;
  page.on('response',r=>{if(r.ok())files.add(new URL(r.url()).pathname);});
- if(!live)await page.route('https://metro.local/**',async route=>{
+ const serve=async target=>{if(!live)await target.route('https://metro.local/**',async route=>{
   const pathname=new URL(route.request().url()).pathname;
   const file=resolve('dist',pathname==='/'?'index.html':`.${pathname}`);
   assert.ok(file.startsWith(`${resolve('dist')}/`));
   try {await route.fulfill({body:readFileSync(file),contentType:({'.js':'text/javascript','.css':'text/css','.wav':'audio/wav','.html':'text/html','.woff2':'font/woff2','.webp':'image/webp'})[extname(file)]||'application/octet-stream'});}catch{await route.fulfill({status:404,body:'Not found'});}
- });
+ });};
+ await serve(page);
  const click=name=>page.getByRole('button',{name}).first().click();
  await page.goto(live || 'https://metro.local/');
  await page.locator('.title').waitFor();
@@ -124,6 +125,32 @@ try {
  await page.screenshot({path:'artifacts/06-underground.png'});
  assert.equal([...files].filter(name=>name.endsWith('.wav')).length,9);
  for(const sky of ['Sunset','Night','Monsoon'])assert.ok(files.has(`/${sky}.webp`));
+ for(const map of ['rain-tree','facades','windows'])assert.ok(files.has('/textures/'+map+'.webp'),map);
+ await page.close();
+
+ // A small desktop viewport alone does not exercise touch controls or coarse pointers.
+ const phone=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:2,isMobile:true,hasTouch:true});
+ phone.setDefaultTimeout(90000);
+ phone.on('pageerror',error=>errors.push(error.message));
+ phone.on('console',event=>{if(event.type()==='error')errors.push(event.text());});
+ await serve(phone);
+ await phone.goto(live || 'https://metro.local/');
+ assert.equal(await phone.evaluate(()=>matchMedia('(pointer: coarse)').matches),true);
+ await phone.getByRole('button',{name:'Start driving'}).tap();
+ await phone.locator('.doors:enabled').tap();
+ await phone.locator('.power:enabled').tap();
+ await phone.waitForFunction(()=>Number(document.querySelector('.speedometer strong')?.textContent)>5);
+ await phone.locator('button[title^="Camera"]').tap();
+ await phone.locator('[title*="Chase"]').waitFor();
+ await phone.locator('.coast').tap();
+ await phone.locator('.coast[aria-pressed=true]').waitFor();
+ await phone.screenshot({path:'artifacts/07-phone.png'});
+ await phone.setViewportSize({width:844,height:390});
+ await phone.locator('.brake').tap();
+ await phone.waitForFunction(()=>Number(document.querySelector('.speedometer strong')?.textContent)===0);
+ assert.equal(await phone.locator('.doors').isDisabled(),true);
+ await phone.screenshot({path:'artifacts/08-phone-landscape.png'});
+ await phone.close();
  assert.deepEqual(errors,[]);
- console.log('PASS: title, route, departure, door interlock, emergency, mute, pause, 4 cameras, daily map, weather, 6 sizes, checkpoint, Underground, 9 WAVs.');
+ console.log('PASS: title, route, departure, door interlock, emergency, mute, pause, 4 cameras, daily map, weather, 6 sizes, checkpoint, Underground, 9 WAVs, textures and mobile touch drive.');
 } finally {await browser.close();}
