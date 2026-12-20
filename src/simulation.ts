@@ -53,12 +53,13 @@ export function step(s: Simulation, control: Control, dt: number): Simulation {
   return next;
  }
  const distance = distanceToStop(s);
- // ATP latches throughout the approach. A conservative envelope leaves space for
- // service-brake ramp-up; the 3 m aim point sits inside the forgiving 8 m berth.
- const envelope = Math.sqrt(2 * .95 * Math.max(0, distance - 4));
+ // Leave the service-brake guide reachable: the former .95 envelope took
+ // control 33 m BEFORE the indicated brake point at 80 km/h. Protection
+ // can brake at 1.5 m/s², so it still has headroom after the manual window.
+ const envelope = Math.sqrt(2 * 1.25 * Math.max(0, distance - 1));
  next.atp = (s.atp && s.speed > 0) || s.speed > envelope || (distance <= 4.1 && control === 'power');
  next.assisted = s.assisted || next.atp;
- const desired = control === 'emergency' ? -EMERGENCY_BRAKE : next.atp ? -Math.min(1.5, Math.max(.12, s.speed ** 2 / (2 * Math.max(.3, distance - 3)))) : control === 'brake' ? -SERVICE_BRAKE * (.72 + .28 * Math.min(1, s.speed / 1.6)) : control === 'power' ? TRACTION_ACCEL - s.speed * .007 : -.035 - s.speed * .0015;
+ const desired = control === 'emergency' ? -EMERGENCY_BRAKE : next.atp ? -Math.min(1.5, Math.max(.12, s.speed ** 2 / (2 * Math.max(.3, distance - 1)))) : control === 'brake' ? -SERVICE_BRAKE * (.72 + .28 * Math.min(1, s.speed / 1.6)) : control === 'power' ? TRACTION_ACCEL - s.speed * .007 : -.035 - s.speed * .0015;
  // Emergency and ATP act immediately; manual traction/service braking ramp up.
  const jerk = (control === 'brake' ? BRAKE_JERK : TRACTION_JERK) * dt;
  const previousAcceleration = control === 'brake' ? Math.min(0, s.acceleration) : s.acceleration;
