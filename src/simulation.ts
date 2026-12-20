@@ -69,3 +69,14 @@ export function step(s: Simulation, control: Control, dt: number): Simulation {
  next.position += (s.speed + next.speed) * .5 * dt;
  return next;
 }
+
+// Residual berth error under continuous service braking. Integrate the
+// remaining pressure ramp then constant deceleration. Positive means short.
+// Unlike the initial countdown this does not bill for reaction time twice.
+export function projectedStop(s:Simulation) {
+ const v=s.speed, a=Math.min(SERVICE_BRAKE,Math.max(0,-s.acceleration));
+ const t=Math.min((SERVICE_BRAKE-a)/BRAKE_JERK,(Math.sqrt(a*a+2*BRAKE_JERK*v)-a)/BRAKE_JERK);
+ const ramp=v*t-a*t*t/2-BRAKE_JERK*t**3/6;
+ const remaining=Math.max(0,v-a*t-BRAKE_JERK*t*t/2);
+ return distanceToStop(s)-ramp-remaining**2/(2*SERVICE_BRAKE);
+}

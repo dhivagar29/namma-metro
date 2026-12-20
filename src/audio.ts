@@ -1,3 +1,5 @@
+import { brakeCountdown } from './duty';
+import { berthQuality } from './simulation';
 import { kannada, stations } from './routes';
 import type { Control, Simulation } from './simulation';
 import { audioEvents, type AudioEvent } from './audio-events';
@@ -128,9 +130,30 @@ class MetroAudio {
    synth.speak(english);synth.speak(local);
   },850);
  }
+ // Short instrument cues share the mute/pause bus with the PA and motor.
+ private note(hz:number,delay=0) {
+  if(!this.ctx || !this.master || this.muted)return;
+  const ctx=this.ctx, osc=ctx.createOscillator(), gain=ctx.createGain();
+  const time=ctx.currentTime+delay;
+  osc.frequency.value=hz;
+  gain.gain.setValueAtTime(0,time);gain.gain.linearRampToValueAtTime(.12,time+.012);
+  gain.gain.exponentialRampToValueAtTime(.001,time+.24);
+  osc.connect(gain);gain.connect(this.master);this.track(osc,[gain]);
+  osc.start(time);osc.stop(time+.25);
+ }
  update(next:Simulation,control:Control) {
   if(!this.active)return;
   const mix=audioMix(next,control);
+  if(this.previous && this.previous.target===next.target && !next.doors) {
+   if(this.previous.speed>0 && berthQuality(next)==='clean') {
+    this.note(659);this.note(988,.11);
+   }
+   if(next.speed>4 && !next.atp && (control==='coast'||control==='power')){
+    const before=brakeCountdown(this.previous), now=brakeCountdown(next);
+    if(before>0 && now<=0)this.note(880);
+    else if(before>this.previous.speed*3 && now<=next.speed*3)this.note(554);
+   }
+  }
   if(this.previous)for(const event of audioEvents(this.previous,next,this.announced)) {
    const duck=next.elapsed<this.paUntil?.35:1;
    this.play(event,(event==='rail-joint'?mix.joint:event==='pass-by'?.18:1)*duck);

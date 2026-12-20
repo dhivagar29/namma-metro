@@ -7,7 +7,8 @@ export const duties = [
   { name: 'City Underground', first: 18, last: 23 },
   { name: 'Western Run', first: 33, last: 36 },
 ] as const;
-export type Duty = typeof duties[number];
+export type DailyDuty = {name:'Daily express';first:number;last:number;day:number;weather:Weather};
+export type Duty = typeof duties[number] | DailyDuty;
 export type Weather = 'Sunset' | 'Night' | 'Monsoon';
 export const cameras = ['Driver cab', 'Chase', 'Front view', 'Trackside'] as const;
 export type Camera = typeof cameras[number];
@@ -73,4 +74,33 @@ export function saveCheckpoint(run: Run | null) {
     if (run && !run.complete) localStorage.setItem(checkpoint, JSON.stringify(run));
     else localStorage.removeItem(checkpoint);
   } catch { /* Private browsing can disable local storage; the duty remains playable. */ }
+}
+
+// Every Bengaluru midnight, advance eleven stops around the 35 possible
+// three-stop duties. Coprime step visits every pair of hops before repeating.
+export function dailyDuty(now=Date.now()): DailyDuty {
+  const day=Math.floor((now+5.5*3600000)/86400000);
+  const first=day*11%(stations.length-2);
+  return {name:'Daily express',first,last:first+2,day,weather:(['Sunset','Monsoon','Night'] as const)[day%3]};
+}
+export const dailyGoal=700;
+export type DailyRecord={day:number;score:number;seconds:number;streak:number};
+const dailyKey='metro:daily:v1';
+export function dailyRecord(): DailyRecord | null {
+  try {
+    const r=JSON.parse(localStorage.getItem(dailyKey)||'null');
+    return r && Number.isInteger(r.day) && Number.isInteger(r.streak) && r.streak>0 &&
+      Number.isFinite(r.score) && r.score>=300 && r.score<=dailyGoal &&
+      Number.isFinite(r.seconds) && r.seconds>0 ? r:null;
+  } catch {return null;}
+}
+export function finishDaily(duty:DailyDuty, run:Run) {
+  const last=dailyRecord();
+  if(!run.complete || run.target!==duty.last || (last && last.day>duty.day))return last;
+  const replay=last?.day===duty.day;
+  if(replay && (last.score>run.score || (last.score===run.score && last.seconds<=run.elapsed)))return last;
+  const streak=replay ? last.streak : last?.day===duty.day-1 ? last.streak+1 : 1;
+  const record={day:duty.day,score:run.score,seconds:run.elapsed,streak};
+  try {localStorage.setItem(dailyKey,JSON.stringify(record));}catch { /* Session only. */ }
+  return record;
 }

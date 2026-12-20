@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowRight, Check, ChevronLeft, ChevronRight, CloudRain, Gamepad2, Map, MapPin, Maximize, Minimize, Moon, Play, Sunset, Volume2, VolumeX, X } from 'lucide-react';
-import { duties, lengthKm, stopCount, type Duty, type Run, type Weather } from './duty';
+import { dailyDuty, dailyGoal, dailyRecord, duties, lengthKm, stopCount, type Duty, type Run, type Weather } from './duty';
 import { kannada, stations, stationPosition, stationType } from './routes';
 
 export function Tools({ muted, mute, children }: { muted: boolean; mute: () => void; children?: ReactNode }) {
@@ -72,6 +72,8 @@ export function Dialog({ title, close, children }: { title: string; close: () =>
 export function RouteMap({ duty, change, run, close }: {
   duty: Duty; change: (d: Duty) => void; run?: Run; close: () => void;
 }) {
+  const [today] = useState(()=>dailyDuty());
+  const [record] = useState(dailyRecord);
   const [selected, select] = useState(duty);
   const current = useRef<HTMLLIElement>(null);
   useEffect(() => { current.current?.scrollIntoView({ block: 'center' }); }, [selected]);
@@ -79,7 +81,13 @@ export function RouteMap({ duty, change, run, close }: {
     {!run && <div className="duties">{duties.map(d =>
       <button key={d.name} aria-pressed={d === selected} onClick={() => select(d)}>
         {d.name}<small>{stopCount(d)} stops · {lengthKm(d)} km</small>
-      </button>)}</div>}
+      </button>)}
+      <button className="daily" aria-pressed={'day' in selected} onClick={()=>select(today)}>
+        Daily express · {today.weather}
+        <small>{record?.day===today.day ? `Best ${record.score} pts · ${record.streak} day streak` : '3 stops · New route at midnight IST'}</small>
+      </button>
+    </div>}
+    {'day' in selected && <p>Earn {dailyGoal} points with two clean stops and 120 m of coasting on each leg. Finish to extend your daily streak.</p>}
     <ol className="stations">
       {stations.map((name, i) => {
         if (i < selected.first || i > selected.last) return null;
@@ -100,9 +108,10 @@ export function Help({ close }: { close: () => void }) {
     <p>Wait for boarding, close the doors and power up. Hold keys to drive, or tap the dashboard to stay in a mode.</p>
     <div className="keys">{[
       ['D', 'Open / close doors'], ['W ↑', 'Power · release to coast'], ['S ↓', 'Service brake'], ['Space', 'Emergency brake'],
-      ['C', 'Cab / chase / front / trackside'], ['R', 'Metro FM · music on / off'], ['M', 'Sound on / off'], ['Esc', 'Pause / resume'],
+      ['X', 'Coast · release latched power or brake'], ['C / 1–4', 'Cab / chase / front / trackside'], ['R', 'Metro FM · music on / off'], ['M', 'Sound on / off'], ['Esc', 'Pause / resume'],
     ].map(([key, text]) => <div key={key}><kbd>{key}</kbd>{text}</div>)}</div>
     <p>Serve each station for 100 points. Coast 120 m for 50 extra. Brake at the cue and stop within 5 m without automatic protection to build a streak (+100 to +500). Doors unlock within 8 m.</p>
+    <p>Choose Daily express in the route map for a new three-stop challenge each day. In the brake guide, positive metres mean you’ll stop short. Ease off the brake to roll closer.</p>
     <button className="primary" onClick={close}>Got it<Check/></button>
   </Dialog>;
 }

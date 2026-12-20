@@ -75,3 +75,40 @@ test('checkpoints round-trip without awarding the origin twice, corrupt and fini
   assert.equal(loadCheckpoint(),null);
   delete global.localStorage;
 });
+
+test('daily runs rotate all 35 start points at IST midnight and retain a personal best without touching checkpoints',()=>{
+ const {dailyDuty,dailyRecord,finishDaily}=load('duty');
+ const midnight=Date.UTC(2026,2,1,18,30);
+ assert.equal(dailyDuty(midnight).day,dailyDuty(midnight-1).day+1);
+ const month=Array.from({length:35},(_,i)=>dailyDuty(midnight+i*86400000));
+ assert.equal(new Set(month.map(d=>d.first)).size,35);
+ assert.ok(month.every(d=>d.first>=0&&d.last===d.first+2&&d.last<=36));
+ const storage=new Map([['metro:purple:v1','saved']]);
+ global.localStorage={getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)};
+ try {
+  const finish=(day,score,elapsed=200)=>finishDaily(month[day],{complete:true,target:month[day].last,score,elapsed});
+  assert.equal(finishDaily(month[0],newRun(month[0])),null);
+  assert.equal(finish(0,400).streak,1);
+  assert.equal(finish(0,300).score,400);
+  assert.equal(finish(0,700).score,700);
+  assert.equal(finish(0,700,190).seconds,190);
+  assert.equal(finish(1,300).streak,2);
+  assert.equal(finish(3,300).streak,1);
+  assert.equal(storage.get('metro:purple:v1'),'saved');
+  storage.set('metro:daily:v1','invalid');assert.equal(dailyRecord(),null);
+ } finally {delete global.localStorage;}
+});
+
+test('service brake prediction converges to physical stopping error as pressure builds',()=>{
+ const {projectedStop,step}=load('simulation');
+ for(const speed of [2,6,12,18,22]) {
+  let s={...newRun(duties[0]),target:1,speed,doors:false};
+  const predicted=[];
+  while(s.speed>0 && s.elapsed<30){
+   predicted.push(projectedStop(s));
+   s=step(s,'brake',.02);
+  }
+  assert.ok(!s.assisted && s.speed===0);
+  assert.ok(predicted.every(offset=>Math.abs(offset-distanceToStop(s))<.6));
+ }
+});

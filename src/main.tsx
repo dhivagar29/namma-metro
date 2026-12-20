@@ -2,7 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client';
 import { ArrowRight, Camera, Map, Pause, Play, Radio } from 'lucide-react';
 import { audio } from './audio';
-import { advance, cameras, clock, duties, loadCheckpoint, newRun, saveCheckpoint, type Duty, type Run, type Weather } from './duty';
+import { dailyGoal, dailyRecord, finishDaily, dailyDuty, advance, cameras, clock, duties, loadCheckpoint, newRun, saveCheckpoint, type Duty, type Run, type Weather } from './duty';
 import { toggleDoors, type Control } from './simulation';
 import { Conditions, Dialog, Help, RouteMap, Title, Tools } from './Menu';
 import { Dashboard } from './Dashboard';
@@ -17,6 +17,7 @@ const keys: Record<string, Control> = { KeyW: 'power', ArrowUp: 'power', KeyS: '
 function App() {
   const [duty, setDuty] = useState<Duty>(duties[0]);
   const [weather, setWeather] = useState<Weather>('Sunset');
+  const [record,setRecord] = useState(dailyRecord);
   const [saved, setSaved] = useState(loadCheckpoint);
   const [panel, show] = useState<Panel>(null);
   const [started, setStarted] = useState(false);
@@ -57,7 +58,12 @@ function App() {
       saveCheckpoint(null);
       setSaved(null);
     }
-    sim.current = resume ?? newRun(duty);
+    const service='day' in duty && !resume ? dailyDuty() : duty;
+    if ('day' in service && !resume && 'day' in duty && service.day!==duty.day) {
+      setDuty(service);
+      setWeather(service.weather);
+    }
+    sim.current = resume ?? newRun(service);
     paint(sim.current);
     drive('coast');
     show(null);
@@ -82,6 +88,8 @@ function App() {
       if (!driving) return;
       if (e.code === 'Escape') { e.preventDefault(); show('pause'); }
       if (e.code === 'KeyC') cycle();
+      if (/^Digit[1-4]$/.test(e.code)) setCamera(Number(e.code.slice(-1))-1);
+      if (e.code === 'KeyX' && input.current!=='emergency') drive('coast');
       if (e.code === 'KeyR') radio();
       if (e.code === 'KeyD') doors();
       if (keys[e.code] && input.current !== 'emergency') drive(keys[e.code]);
@@ -114,6 +122,7 @@ function App() {
       while (accumulator >= .02) {
         const prev = sim.current;
         const next = sim.current = advance(prev, input.current, .02, duty);
+        if (!prev.complete && next.complete && 'day' in duty) setRecord(finishDaily(duty,next));
         if (prev.stops !== next.stops && duty === duties[0]) {
           saveCheckpoint(next);
           setSaved(next.complete ? null : next);
@@ -153,7 +162,7 @@ function App() {
       <Title duty={duty} start={begin} saved={saved} resume={() => start(saved!)} map={() => show('map')} help={() => show('help')}/>
       {conditions}
     </>}
-    {panel === 'map' && <RouteMap duty={duty} change={setDuty} run={started ? view : undefined} close={close}/>}
+    {panel === 'map' && <RouteMap duty={duty} change={d=>{setDuty(d);if('day' in d)setWeather(d.weather);}} run={started ? view : undefined} close={close}/>}
     {panel === 'help' && <Help close={() => show(started ? 'pause' : null)}/>}
     {panel === 'replace' && <Dialog title="Start over?" close={close}>
       <p>A new Purple Line drive will replace your saved stop. You can also continue your previous drive.</p>
@@ -163,6 +172,10 @@ function App() {
     {started && (panel === 'pause' || view.complete) && <Dialog title={view.complete ? 'Route complete' : 'Drive paused'} close={view.complete ? home : close}>
       <div className="summary"><b>{view.score} pts</b> {clock(view.elapsed)} · {view.passengers} passengers</div>
       <p>{duty.name} · {view.stops - duty.first} of {duty.last - duty.first + 1} served · {view.clean} clean {view.clean === 1 ? 'stop' : 'stops'}</p>
+      {'day' in duty && <p className="daily-result">
+        {view.score===dailyGoal?'Perfect run!':`Target · ${dailyGoal} pts`}
+        {record?.day===duty.day && ` · Best ${record.score} pts in ${clock(record.seconds)} · ${record.streak} day streak`}
+      </p>}
       {!view.complete && conditions}
       <button className="primary" onClick={view.complete ? () => start() : close}><Play fill="currentColor"/>{view.complete ? 'Drive again' : 'Resume drive'}<ArrowRight/></button>
       <div className="pair">
